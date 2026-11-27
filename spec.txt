@@ -1,0 +1,165 @@
+Design Specification: tpt-family-hub v0.2 (Dual-Mode)
+Author: TPT Solutions
+Date: November 27, 2026
+License Constraint: STRICTLY MIT, BSD-3, Zlib, or ISC for all inbound dependencies. Dual-licensed crates (MIT OR Apache-2.0) must be explicitly resolved to their MIT license clause. Zero Apache-2.0 inbound dependencies permitted. Outbound release remains standard Rust dual-license (MIT OR Apache-2.0).
+1. Vision & Core Principles
+Extreme Resilience & Graceful Degradation: The app must function in two distinct modes. It should never fail completely due to missing infrastructure. If the server goes down, the PWA seamlessly shifts to pure P2P.
+Zero-Friction Onboarding: Users join via a 6-digit room code (Hub Mode) or a "Magic Link" text exchange (P2P Mode). No email, no passwords, no App Store.
+Local-First & Delayed Sync: The app works 100% offline. State is stored locally and syncs peer-to-peer when devices connect.
+Absolute Supply Chain Control: No third-party SaaS for core logic. Cloud media (Wasabi) is strictly optional and isolated behind a secure, self-hosted bridge.
+2. High-Level Dual-Mode Architecture
+The PWA dynamically detects its environment on startup and shifts its architecture accordingly.
+[ tpt-family-hub PWA (Svelte/TS) ]
+       │
+       ├─[ Environment Detection: Checks localhost:9911 / LAN mDNS ]
+       │
+       ├─> MODE 1: HUB-CONNECTED (Home Assistant / NAS Detected)
+       │      │
+       │      ├─(WebSocket)─> [ tpt-cortex Daemon (Rust/Go) ] 
+       │      │                 ├─ WebRTC Signaling Server
+       │      │                 ├─ TURN Relay (NAT Fallback)
+       │      │                 ├─ Message Queue (Delayed Sync)
+       │      │                 └─ Wasabi Pre-Signed URL Minter
+       │      │
+       │      └─(Direct P2P / Relay)─> [ Other Family Devices ]
+       │
+       └─> MODE 2: EPHEMERAL P2P (No Server Detected)
+              │
+              ├─(Magic Link URL via SMS/WhatsApp)─> [ Exchange WebRTC SDP ]
+              │
+              ├─(Local Storage)─> [ IndexedDB (Photos & State) ]
+              │
+              └─(Direct P2P WebRTC)─> [ Other Family Devices ]
+
+3. Component Breakdown
+3.1 Frontend PWA (tpt-family-hub-web)
+Framework: Svelte (MIT) or SolidJS (MIT).
+Environment Detection: On boot, attempts a lightweight fetch/WebSocket handshake to localhost:9911 (or local LAN IP via mDNS).
+Dual-Mode UI:
+Hub Mode: Shows standard "Create/Join Room" with 6-digit codes. Enables "Cloud Photo Backup" toggle.
+P2P Mode: Hides cloud features. Shows "Add Device via Magic Link" button. Displays local storage usage warnings.
+Local Storage: Custom zero-dependency IndexedDB wrapper. In P2P mode, this stores all chat history and compressed media.
+3.2 Communication Layer (tpt-mesh)
+Role: Handles peer discovery, encrypted transport, and state synchronization.
+Wasm Implementation: Compiled to wasm32-unknown-unknown. Handles Noise XX crypto and WebRTC framing.
+Signaling Adapter:
+Hub Mode: Sends/receives ICE candidates via WebSocket to tpt-cortex.
+P2P Mode: Serializes ICE candidates/SDP offers into compressed, URL-safe Base64 strings to be copied/pasted via external apps (SMS/WhatsApp).
+3.3 Native Host Companion (tpt-cortex) - OPTIONAL
+Role: The "Invisible Server". Highly recommended for the best UX, but strictly optional.
+Deployment: Packaged as a Home Assistant Add-on (Docker container) or Synology NAS Docker app.
+Functions: WebSocket signaling, TURN relay for strict mobile NATs, message queuing for offline users, and secure Wasabi credential isolation.
+3.4 External Storage (Wasabi) - HUB MODE ONLY
+Role: Blob storage for high-res photos/videos.
+Access: Strictly mediated by tpt-cortex. The PWA never sees the API keys.
+4. Core Data Flows
+Flow A: Environment Detection & Initialization
+PWA loads. tpt-mesh-wasm initializes.
+PWA attempts to connect to ws://[home-assistant-ip]:9911.
+If successful -> Enter Hub Mode. Enable cloud features, use server for signaling.
+If timeout/fails -> Enter P2P Mode. Disable cloud features, enable Magic Link UI, rely on local IndexedDB.
+Flow B: The "Magic Link" P2P Handshake (No Server)
+Alice clicks "Add Bob" in P2P Mode. Her PWA generates a WebRTC SDP Offer.
+PWA compresses the SDP Offer and encodes it into a URL: https://hub.tpt/#join=base64data...
+Alice copies the URL and sends it to Bob via standard SMS or WhatsApp.
+Bob opens the link. His PWA extracts the SDP, generates an SDP Answer, and creates a reply URL.
+Bob sends the reply URL back to Alice via SMS.
+Alice clicks the reply. The WebRTC Data Channel is established. Direct, encrypted P2P sync begins.
+Flow C: Media Handling (Divergent Paths)
+Hub Mode (Wasabi): Alice selects a photo. PWA asks tpt-cortex for a pre-signed PUT URL. PWA uploads directly to Wasabi. PWA broadcasts the object key via tpt-mesh. Bob's PWA asks his local tpt-cortex for a GET URL and renders it.
+P2P Mode (IndexedDB): Alice selects a photo. PWA compresses it (e.g., to 500KB WebP) and saves it directly to her local IndexedDB as a Blob. PWA broadcasts the Blob (or chunks of it) directly to Bob via the WebRTC Data Channel. Bob's PWA saves it to his IndexedDB. (Note: If Bob is offline, the photo waits in Alice's local DB until they reconnect).
+Flow D: Delayed-Sync Chat
+Hub Mode: Alice sends a message. tpt-cortex saves it to its SQLite queue. Bob opens the app later, connects to the server, and pulls the missed messages.
+P2P Mode: Alice sends a message. It saves to her local IndexedDB with synced: false. The message only exists on her phone. The next time Alice and Bob are on the same Wi-Fi (or successfully punch through mobile NAT via WebRTC), tpt-mesh syncs the delta, and Bob receives the message.
+5. Strict Dependency Audit Rules
+To maintain TPT Solutions' supply chain standards, the following rules are enforced:
+Allowed: MIT, BSD-2-Clause, BSD-3-Clause, Zlib, ISC, Unlicense, CC0.
+Forbidden: Apache-2.0 (standalone), GPL, AGPL, MPL, Proprietary.
+Dual-Licensed Crates: Must be explicitly configured to resolve to MIT (e.g., default-features = false and selecting MIT-only feature flags).
+S3 Client (for tpt-cortex): Must NOT use aws-sdk-rust (Apache-2.0). Must use a minimal, custom pre-signing implementation using ring (ISC/MIT) for HMAC-SHA256.
+6. Phase 1 Milestones (Weeks 1-4)
+Milestone 1: Core PWA Shell & Local State (Week 1)
+Initialize Svelte project with strict license linting.
+Implement custom zero-dependency IndexedDB wrapper.
+Build basic UI with the Environment Detection toggle (Hub vs P2P).
+Milestone 2: tpt-mesh Wasm & Magic Link (Week 2-3)
+Compile tpt-mesh-core to Wasm.
+Implement the "Magic Link" SDP encoding/decoding and copy-to-clipboard UX.
+Verify pure P2P delayed sync (send message, kill app, reconnect via Magic Link, verify delivery).
+Milestone 3: tpt-cortex Home Assistant Add-on (Week 4)
+Write the minimal Rust S3 pre-signing logic (zero-Apache).
+Create the config.json and Dockerfile for the Home Assistant Add-on.
+Test the PWA successfully detecting the HA server and switching to Hub Mode, including Wasabi photo uploads.
+
+7. The Application Suite (Micro-Apps)
+The PWA acts as a single entry point. The user navigates between these modules via a bottom tab bar or side drawer. Each module is optimized for its specific type of data and sync behavior.
+7.1 tpt-chat (The Living Room)
+Purpose: Asynchronous and real-time messaging.
+Features:
+Rooms: #general, #parents, #kids.
+DMs: Direct, end-to-end encrypted (E2EE) 1-on-1 messaging.
+Reactions & Threads: Lightweight emoji reactions to avoid cluttering the main feed.
+Sync Behavior: Append-only log. Highly optimized for "delayed sync." If a message is sent while offline, it queues locally and merges seamlessly when the mesh reconnects.
+7.2 tpt-lists (The Fridge)
+Purpose: Shared grocery lists, chore tracking, and quick notes.
+Features:
+Smart Lists: Auto-categorizes items (Dairy, Produce, etc.).
+Live Cursors: When Mom and Dad are both at the supermarket, they see each other checking off items in real-time.
+Templates: "Weekly Groceries" template that resets every Sunday.
+Sync Behavior: Requires low-latency, real-time sync. Uses Yjs (MIT) shared types. If two people check off the same item simultaneously, the CRDT resolves it instantly without conflicts.
+7.3 tpt-calendar (The Schedule)
+Purpose: Family coordination. Who is picking up the kids? When is the plumber coming?
+Features:
+Color-coded by person: Visual overview of who is doing what.
+Reminders: Push notifications (via Web Push API in Hub Mode, or local notifications in P2P Mode).
+Location Context (Optional): "Pick up kids @ School" automatically prompts for location sharing when the event starts.
+Sync Behavior: Event-based state. Heavily relies on the tpt-cortex message queue in Hub Mode to ensure no one misses an event update, even if their phone was off.
+7.4 tpt-album (The Gallery)
+Purpose: The shared family photo and video archive.
+Features:
+Timeline View: Chronological feed of family memories.
+Comments: Ability to comment on specific photos.
+Favorites & Albums: Curated collections.
+Sync Behavior (Dual-Mode Divergence):
+Hub Mode: Photos are uploaded to Wasabi via pre-signed URLs. The PWA only syncs the lightweight metadata (thumbnails, timestamps, Wasabi keys) over tpt-mesh. Full-res images are streamed on demand.
+P2P Mode: Photos are compressed to WebP (max 500KB) and stored directly in the browser's IndexedDB. They sync P2P directly between devices when on the same Wi-Fi.
+7.5 tpt-vault (The Safe)
+Purpose: Highly sensitive, shared family knowledge.
+Features:
+Wi-Fi Passwords & Guest Access: QR codes for guests to scan and join the Wi-Fi.
+Emergency Contacts & Medical Info: Blood types, allergies, insurance policy numbers.
+Family Recipes & Documents: Scanned PDFs of passports, birth certificates, or grandpa's secret recipe.
+Sync Behavior: Strictly End-to-End Encrypted (E2EE). The data is encrypted in the PWA using a shared family passphrase (derived via Argon2) before it is written to the CRDT. Even if the tpt-cortex server is compromised, the vault data is mathematically unreadable.
+8. The Unified Data Model (Under the Hood)
+To make these apps work seamlessly without a traditional backend, they all read and write to a single, unified local-first database.
+The Engine: We use Yjs (Strictly MIT licensed). It is the gold standard for local-first CRDTs.
+The Schema: Instead of a relational SQL database, the data is structured as a massive, synchronized JSON-like tree.
+// Conceptual Yjs Document Structure
+{
+  "chat": {
+    "room_general": [ /* array of message objects */ ],
+    "dm_alice_bob": [ /* E2EE encrypted payload */ ]
+  },
+  "lists": {
+    "groceries": { "items": [ /* Yjs Array for live editing */ ] }
+  },
+  "calendar": {
+    "events": { "event_id_123": { /* event object */ } }
+  },
+  "vault": {
+    "encrypted_payload": "base64_encrypted_blob..."
+  }
+}
+
+Why this is brilliant:
+Zero Backend Schema Migrations: You never have to write SQL migrations. The CRDT handles schema evolution natively.
+Instant Offline: Every app works instantly, even in airplane mode, because the entire database lives in the browser's IndexedDB.
+Cross-App Reactivity: If you add a "Buy Milk" note in tpt-chat, the tpt-lists app can automatically detect it and suggest adding it to the grocery list. Because they share the same underlying state, cross-app features are trivial to build.
+Summary of the Complete Ecosystem
+With this addition, the tpt-family-hub is no longer just a networking experiment; it is a fully realized, vertically integrated software suite.
+The Shell: A Svelte PWA.
+The Apps: Chat, Lists, Calendar, Album, Vault.
+The Brain: Yjs (MIT) local-first CRDT database.
+The Network: tpt-mesh (Wasm) for P2P, with tpt-cortex as the optional Home Assistant relay.
+The Storage: Wasabi (Hub Mode) or IndexedDB (P2P Mode).
+This gives you a complete, privacy-respecting, zero-SaaS family operating system.
