@@ -52,11 +52,11 @@ Decisions locked in:
 - [ ] Service worker and web app manifest (installable on Android, iOS, desktop)
 - [ ] Offline test: app loads and runs with network disabled
 
-### Milestone 2 — tpt-mesh Wasm & Magic Link (Weeks 2-3)
+### Milestone 2 — tpt-family-mesh Wasm & Magic Link (Weeks 2-3)
 
-- [ ] Scaffold `mesh/` Rust crate (`tpt-mesh-core`) targeting `wasm32-unknown-unknown`
+- [ ] Scaffold `mesh/` Rust crate (`tpt-family-mesh-core`) targeting `wasm32-unknown-unknown`
 - [ ] Select Noise XX implementation with MIT-only resolution; document choice in ADR
-- [ ] Implement Noise XX handshake in `tpt-mesh-core` (or MIT-licensed vendored equivalent)
+- [ ] Implement Noise XX handshake in `tpt-family-mesh-core` (or MIT-licensed vendored equivalent)
 - [ ] Implement WebRTC SDP/ICE framing in the mesh core
 - [ ] Build wasm-bindgen bindings and npm package for the PWA
 - [ ] Compress and URL-safe Base64-encode SDP offers and answers (define compression format and max URL length)

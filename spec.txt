@@ -39,7 +39,7 @@ Dual-Mode UI:
 Hub Mode: Shows standard "Create/Join Room" with 6-digit codes. Enables "Cloud Photo Backup" toggle.
 P2P Mode: Hides cloud features. Shows "Add Device via Magic Link" button. Displays local storage usage warnings.
 Local Storage: Custom zero-dependency IndexedDB wrapper. In P2P mode, this stores all chat history and compressed media.
-3.2 Communication Layer (tpt-mesh)
+3.2 Communication Layer (tpt-family-mesh)
 Role: Handles peer discovery, encrypted transport, and state synchronization.
 Wasm Implementation: Compiled to wasm32-unknown-unknown. Handles Noise XX crypto and WebRTC framing.
 Signaling Adapter:
@@ -54,7 +54,7 @@ Role: Blob storage for high-res photos/videos.
 Access: Strictly mediated by tpt-cortex. The PWA never sees the API keys.
 4. Core Data Flows
 Flow A: Environment Detection & Initialization
-PWA loads. tpt-mesh-wasm initializes.
+PWA loads. tpt-family-mesh-wasm initializes.
 PWA attempts to connect to ws://[home-assistant-ip]:9911.
 If successful -> Enter Hub Mode. Enable cloud features, use server for signaling.
 If timeout/fails -> Enter P2P Mode. Disable cloud features, enable Magic Link UI, rely on local IndexedDB.
@@ -66,11 +66,11 @@ Bob opens the link. His PWA extracts the SDP, generates an SDP Answer, and creat
 Bob sends the reply URL back to Alice via SMS.
 Alice clicks the reply. The WebRTC Data Channel is established. Direct, encrypted P2P sync begins.
 Flow C: Media Handling (Divergent Paths)
-Hub Mode (Wasabi): Alice selects a photo. PWA asks tpt-cortex for a pre-signed PUT URL. PWA uploads directly to Wasabi. PWA broadcasts the object key via tpt-mesh. Bob's PWA asks his local tpt-cortex for a GET URL and renders it.
+Hub Mode (Wasabi): Alice selects a photo. PWA asks tpt-cortex for a pre-signed PUT URL. PWA uploads directly to Wasabi. PWA broadcasts the object key via tpt-family-mesh. Bob's PWA asks his local tpt-cortex for a GET URL and renders it.
 P2P Mode (IndexedDB): Alice selects a photo. PWA compresses it (e.g., to 500KB WebP) and saves it directly to her local IndexedDB as a Blob. PWA broadcasts the Blob (or chunks of it) directly to Bob via the WebRTC Data Channel. Bob's PWA saves it to his IndexedDB. (Note: If Bob is offline, the photo waits in Alice's local DB until they reconnect).
 Flow D: Delayed-Sync Chat
 Hub Mode: Alice sends a message. tpt-cortex saves it to its SQLite queue. Bob opens the app later, connects to the server, and pulls the missed messages.
-P2P Mode: Alice sends a message. It saves to her local IndexedDB with synced: false. The message only exists on her phone. The next time Alice and Bob are on the same Wi-Fi (or successfully punch through mobile NAT via WebRTC), tpt-mesh syncs the delta, and Bob receives the message.
+P2P Mode: Alice sends a message. It saves to her local IndexedDB with synced: false. The message only exists on her phone. The next time Alice and Bob are on the same Wi-Fi (or successfully punch through mobile NAT via WebRTC), tpt-family-mesh syncs the delta, and Bob receives the message.
 5. Strict Dependency Audit Rules
 To maintain TPT Solutions' supply chain standards, the following rules are enforced:
 Allowed: MIT, BSD-2-Clause, BSD-3-Clause, Zlib, ISC, Unlicense, CC0.
@@ -82,8 +82,8 @@ Milestone 1: Core PWA Shell & Local State (Week 1)
 Initialize Svelte project with strict license linting.
 Implement custom zero-dependency IndexedDB wrapper.
 Build basic UI with the Environment Detection toggle (Hub vs P2P).
-Milestone 2: tpt-mesh Wasm & Magic Link (Week 2-3)
-Compile tpt-mesh-core to Wasm.
+Milestone 2: tpt-family-mesh Wasm & Magic Link (Week 2-3)
+Compile tpt-family-mesh-core to Wasm.
 Implement the "Magic Link" SDP encoding/decoding and copy-to-clipboard UX.
 Verify pure P2P delayed sync (send message, kill app, reconnect via Magic Link, verify delivery).
 Milestone 3: tpt-cortex Home Assistant Add-on (Week 4)
@@ -121,7 +121,7 @@ Timeline View: Chronological feed of family memories.
 Comments: Ability to comment on specific photos.
 Favorites & Albums: Curated collections.
 Sync Behavior (Dual-Mode Divergence):
-Hub Mode: Photos are uploaded to Wasabi via pre-signed URLs. The PWA only syncs the lightweight metadata (thumbnails, timestamps, Wasabi keys) over tpt-mesh. Full-res images are streamed on demand.
+Hub Mode: Photos are uploaded to Wasabi via pre-signed URLs. The PWA only syncs the lightweight metadata (thumbnails, timestamps, Wasabi keys) over tpt-family-mesh. Full-res images are streamed on demand.
 P2P Mode: Photos are compressed to WebP (max 500KB) and stored directly in the browser's IndexedDB. They sync P2P directly between devices when on the same Wi-Fi.
 7.5 tpt-vault (The Safe)
 Purpose: Highly sensitive, shared family knowledge.
@@ -160,6 +160,6 @@ With this addition, the tpt-family-hub is no longer just a networking experiment
 The Shell: A Svelte PWA.
 The Apps: Chat, Lists, Calendar, Album, Vault.
 The Brain: Yjs (MIT) local-first CRDT database.
-The Network: tpt-mesh (Wasm) for P2P, with tpt-cortex as the optional Home Assistant relay.
+The Network: tpt-family-mesh (Wasm) for P2P, with tpt-cortex as the optional Home Assistant relay.
 The Storage: Wasabi (Hub Mode) or IndexedDB (P2P Mode).
 This gives you a complete, privacy-respecting, zero-SaaS family operating system.
