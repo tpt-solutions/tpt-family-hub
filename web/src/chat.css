@@ -1,0 +1,171 @@
+/* Chat tab layout. Plain CSS, shared with styles.css (TPT Solutions, MIT OR Apache-2.0). */
+
+.chat {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  gap: 1rem;
+  min-height: 60vh;
+}
+
+.chat-sidebar h2,
+.chat-main h2,
+.thread h2 {
+  font-size: 1rem;
+  margin: 0.5rem 0;
+}
+
+.convo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.convo-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+}
+
+.unread {
+  background: #1f6feb;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 0.45rem;
+  font-size: 0.8rem;
+  min-width: 1.4rem;
+  text-align: center;
+}
+
+.chat-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.sync {
+  font-size: 0.85rem;
+  color: #57606a;
+}
+
+.messages {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.msg {
+  border-bottom: 1px solid #d0d7de;
+  padding: 0.6rem 0;
+}
+
+.msg-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.msg-head time {
+  font-size: 0.8rem;
+  color: #57606a;
+}
+
+.msg-body {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.reactions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.reaction {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.95rem;
+}
+
+.reaction.mine {
+  border-color: #1f6feb;
+  background: #ddf4ff;
+}
+
+.reaction .count {
+  font-size: 0.8rem;
+  margin-left: 0.25rem;
+}
+
+.composer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin-top: 0.5rem;
+}
+
+.composer textarea {
+  flex: 1;
+  resize: vertical;
+}
+
+.thread {
+  border-left: 1px solid #d0d7de;
+  padding-left: 1rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hub-room {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .chat {
+    grid-template-columns: 1fr;
+  }
+  .thread {
+    border-left: 0;
+    border-top: 1px solid #d0d7de;
+    padding-left: 0;
+    padding-top: 1rem;
+  }
+}

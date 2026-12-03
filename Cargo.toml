@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["mesh/core", "cortex"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/PhillipT1/tpt-family-hub"
+authors = ["TPT Solutions"]
+publish = false

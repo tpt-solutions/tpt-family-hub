@@ -1,0 +1,54 @@
+# cargo-deny configuration: enforces the TPT Solutions dependency licence policy.
+# See docs/dependency-policy.md for the rules and resolution process.
+
+[graph]
+targets = [
+  "wasm32-unknown-unknown",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+]
+all-features = false
+no-default-features = false
+
+[advisories]
+version = 2
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+version = 2
+# Only these licences are accepted for inbound dependencies.
+# A dual-licensed crate (e.g. "MIT OR Apache-2.0") passes because it can be
+# resolved to its MIT clause; cargo-deny accepts it when any option is allowed.
+allow = [
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "Zlib",
+  "ISC",
+  "Unlicense",
+  "CC0-1.0",
+  # Permissive, MIT-like (ADR 0013): needed by unicode-ident (every proc macro) and ryu (serde_json).
+  "Unicode-3.0",
+  "BSL-1.0",
+]
+# Apache-2.0 on its own is forbidden: it is not in the allow list, so any crate
+# that is only Apache-2.0 fails the check.
+# Copyleft and proprietary licences are never allowed.
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+  # The S3 client must be a minimal in-house SigV4 presigner, not the AWS SDK.
+  { name = "aws-sdk-rust" },
+  { name = "aws-sdk-s3" },
+  { name = "aws-config" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

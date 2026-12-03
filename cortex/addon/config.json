@@ -1,0 +1,35 @@
+{
+  "name": "tpt-cortex",
+  "version": "0.2.0",
+  "slug": "tpt_cortex",
+  "description": "Optional hub for tpt-family-hub: signalling, delayed sync, and Wasabi photo links",
+  "url": "https://github.com/PhillipT1/tpt-family-hub",
+  "arch": ["amd64", "aarch64"],
+  "startup": "services",
+  "boot": "auto",
+  "init": false,
+  "ports": {
+    "9911/tcp": 9911
+  },
+  "ports_description": {
+    "9911/tcp": "Family hub web app and signalling (LAN only)"
+  },
+  "options": {
+    "wasabi_access_key": "",
+    "wasabi_secret_key": "",
+    "wasabi_bucket": "",
+    "wasabi_region": "us-east-1",
+    "wasabi_endpoint": "",
+    "vapid_private": "",
+    "vapid_subject": ""
+  },
+  "schema": {
+    "wasabi_access_key": "password?",
+    "wasabi_secret_key": "password?",
+    "wasabi_bucket": "str?",
+    "wasabi_region": "str?",
+    "wasabi_endpoint": "str?",
+    "vapid_private": "password?",
+    "vapid_subject": "str?"
+  }
+}

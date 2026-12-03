@@ -1,0 +1,24 @@
+{
+  "name": "tpt-family-hub-web",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "author": "TPT Solutions",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\"",
+    "licence-audit": "node ../tools/licence-audit.mjs node_modules"
+  },
+  "dependencies": {
+    "preact": "11.2.0",
+    "qrcode-generator": "2.0.4",
+    "tpt-family-mesh-core": "file:../mesh/pkg",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}

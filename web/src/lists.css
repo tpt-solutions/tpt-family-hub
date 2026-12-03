@@ -1,0 +1,112 @@
+/* Lists tab and chat suggestions (TPT Solutions, MIT OR Apache-2.0). */
+
+.lists {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  gap: 1rem;
+  min-height: 60vh;
+}
+
+.lists-sidebar h2,
+.lists-main h2,
+.lists-main h3 {
+  font-size: 1rem;
+  margin: 0.5rem 0;
+}
+
+.lists-sidebar .template,
+.lists-sidebar .new-list {
+  display: block;
+  margin: 0.5rem 0;
+  width: 100%;
+}
+
+.lists-sidebar .new-list input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.lists-main {
+  min-width: 0;
+}
+
+.category {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.category legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #57606a;
+  padding: 0;
+}
+
+.list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #eaeef2;
+}
+
+.list-item.done .item-text {
+  text-decoration: line-through;
+  color: #57606a;
+}
+
+.item-text {
+  flex: 1;
+  min-width: 8rem;
+  overflow-wrap: anywhere;
+}
+
+.item-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.inline-edit {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 10rem;
+}
+
+.inline-edit input {
+  flex: 1;
+}
+
+.history ul {
+  padding-left: 1.2rem;
+  margin: 0.25rem 0;
+}
+
+.rules textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.suggestion {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.25rem 0;
+}
+
+@media (max-width: 900px) {
+  .lists {
+    grid-template-columns: 1fr;
+  }
+}

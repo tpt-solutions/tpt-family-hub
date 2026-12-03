@@ -1,0 +1,287 @@
+:root {
+  --accent: #2f6f5e;
+  --muted: #5d5d58;
+  --border: #e2e0da;
+  --surface: #ffffff;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f7f6f3;
+  color: #1d1d1b;
+}
+
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  padding-top: calc(0.75rem + env(safe-area-inset-top));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.brand {
+  font-size: 1rem;
+  margin: 0;
+  flex: 1;
+}
+
+.layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.view {
+  flex: 1;
+  padding: 1rem;
+  min-width: 0;
+}
+
+.muted,
+.meta {
+  color: var(--muted);
+}
+
+.meta {
+  font-size: 0.85rem;
+}
+
+.error {
+  color: #9b2c1f;
+}
+
+.badge {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 600;
+  background: #e8e6e0;
+}
+
+.badge.hub {
+  background: #d9ece5;
+  color: #1f5245;
+}
+
+.badge.p2p {
+  background: #f3e7cf;
+  color: #6b4d12;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  font: inherit;
+  border: 1px solid #c9c6bd;
+  background: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button.ghost {
+  min-width: 44px;
+}
+
+button.primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+button.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Navigation: bottom bar on narrow screens, side drawer on wide ones. */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 3;
+}
+
+.tabbar button {
+  flex: 1;
+  min-height: 56px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.tabbar button.selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tabbar .glyph {
+  font-size: 1.2rem;
+}
+
+.tabbar .label {
+  font-size: 0.72rem;
+}
+
+.drawer {
+  display: none;
+  width: 200px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 0.5rem 0;
+}
+
+.drawer ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.drawer button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0.7rem 1rem;
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.drawer button.selected {
+  background: #e8f1ee;
+  color: var(--accent);
+}
+
+@media (min-width: 900px) {
+  .app {
+    padding-bottom: 0;
+  }
+  .tabbar {
+    display: none;
+  }
+  .drawer {
+    display: block;
+  }
+}
+
+/* Storage warning */
+.warn {
+  background: #fff4e0;
+  border-bottom: 1px solid #f0d9a8;
+  padding: 0.6rem 1rem;
+  font-size: 0.9rem;
+}
+
+.warn ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.warn .meta {
+  margin: 0.3rem 0 0;
+}
+
+/* Settings */
+.settings {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 1rem;
+}
+
+.settings h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.settings fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.settings label.radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.settings form label {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.settings input[type='text'] {
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.5rem;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.settings form button {
+  margin-top: 0.5rem;
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+/* P2P pairing */
+.pairing {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pairing h2 {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
+}
+
+.pairing textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: 0.85rem ui-monospace, monospace;
+  margin: 0.3rem 0 0.6rem;
+}
+
+.pairing .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}

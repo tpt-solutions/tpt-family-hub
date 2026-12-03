@@ -1,0 +1,4 @@
+# getrandom needs an explicit browser entropy backend on wasm32-unknown-unknown.
+# The wasm_js feature is enabled for that target in mesh/core/Cargo.toml.
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']

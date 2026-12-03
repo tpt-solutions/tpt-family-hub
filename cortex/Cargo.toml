@@ -1,0 +1,40 @@
+[package]
+name = "tpt-cortex"
+description = "Optional Home Assistant / NAS companion for tpt-family-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tpt_cortex"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tpt-cortex"
+path = "src/main.rs"
+
+[dependencies]
+# Every crate below is MIT, or dual MIT OR Apache-2.0 and resolved to MIT. See docs/dependency-policy.md.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs"] }
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+
+# Web Push (ADR 0023): RustCrypto only. Each crate is MIT OR Apache-2.0, resolved to MIT.
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "arithmetic"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+hkdf = { version = "0.12", default-features = false }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }

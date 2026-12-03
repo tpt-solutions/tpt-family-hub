@@ -1,0 +1,43 @@
+[package]
+name = "tpt-family-mesh-core"
+description = "Peer transport, Magic Link codec, and Noise XX for tpt-family-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Dual-licensed MIT OR Apache-2.0: resolved to MIT (see docs/adr/0007-noise-xx-snow.md).
+# default-features = false keeps the build to explicitly chosen MIT-compatible features.
+snow = { version = "0.10.3", default-features = false, features = ["default-resolver", "default-resolver-crypto", "std"] }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+# miniz_oxide backend only: pure Rust, no zlib-ng or C toolchain.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+
+# DM encryption (ADR 0017). x25519-dalek is BSD-3-Clause; hkdf and chacha20poly1305 are MIT OR Apache-2.0, resolved to MIT.
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
+getrandom = "0.4"
+hkdf = { version = "0.13", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+
+# Vault key derivation (ADR 0021). argon2 is MIT OR Apache-2.0, resolved to MIT. alloc only: no std, no threads.
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+
+# wasm-bindgen is MIT OR Apache-2.0; resolved to MIT.
+wasm-bindgen = { version = "0.2", default-features = false, optional = true }
+
+[dev-dependencies]
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen"]
+
+# Browser entropy for snow on wasm32. Pairs with rustflags in .cargo/config.toml.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
