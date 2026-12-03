@@ -113,6 +113,89 @@ button:disabled {
   cursor: default;
 }
 
+/* Keyboard focus: a clear ring on every control, not only the browser default. */
+:focus-visible {
+  outline: 3px solid #1f5245;
+  outline-offset: 2px;
+}
+
+/* Touch: controls are at least 44 CSS px tall (WCAG 2.5.5), including text fields, summaries and checkbox labels. */
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+label.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+/* A file picker's natural width can be wider than a phone screen. Let it shrink, and let form rows wrap. */
+input[type='file'] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+form.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+button {
+  min-width: 44px;
+}
+
+/* Skip link: first Tab stop, jumps over the header and navigation to the main view. */
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 0.9rem;
+  background: #fff;
+  border: 2px solid #1f5245;
+  border-radius: 6px;
+  color: #1f5245;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* People who ask for less motion get none: transitions and animations are cut to an instant. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Navigation: bottom bar on narrow screens, side drawer on wide ones. */
 .tabbar {
   position: fixed;
@@ -124,10 +207,14 @@ button:disabled {
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 3;
+  /* The bar takes the viewport width and never widens the page, even when its labels are wide (fixes 320 px). */
+  contain: inline-size;
 }
 
 .tabbar button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 0.2rem;
   min-height: 56px;
   border: 0;
   border-radius: 0;

@@ -1,6 +1,9 @@
 [package]
 name = "tpt-cortex"
 description = "Optional Home Assistant / NAS companion for tpt-family-hub"
+readme = "README.md"
+keywords = ["home-assistant", "websocket", "sqlite", "delayed-sync", "web-push"]
+categories = ["network-programming", "web-programming::websocket", "database"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true

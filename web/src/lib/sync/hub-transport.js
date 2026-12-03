@@ -17,7 +17,7 @@
 import * as Y from 'yjs';
 import { bytesToBase64, base64ToBytes } from '../chat/dm.js';
 import { frame, unframe, encodePresence, decodePresence, FRAME_DOC, FRAME_STATE } from './presence.js';
-import { stateVectorFrame, diffFrameFor } from './delta.js';
+import { announceFrame, parseVector, diffFrameFor, replyFrameFor } from './delta.js';
 
 const REPLY_OPS = new Set(['created', 'joined', 'sent', 'queued', 'acked', 'error']);
 
@@ -168,7 +168,7 @@ export class HubTransport {
 
   /** On joining or a new peer, send our state vector. The peer replies with the updates we lack. */
   _announce(peer) {
-    this._sendFrame(peer, stateVectorFrame(this.doc));
+    this._sendFrame(peer, announceFrame(this.doc));
   }
 
   _sendFrame(peer, framed) {
@@ -218,7 +218,11 @@ export class HubTransport {
           Y.applyUpdate(this.doc, body, 'remote');
         } else if (kind === FRAME_STATE) {
           // The sender says what it has. Send back only what it lacks.
-          if (msg.from) this._sendFrame(msg.from, diffFrameFor(this.doc, body));
+          if (msg.from) {
+            const { announce, vector } = parseVector(body);
+            this._sendFrame(msg.from, diffFrameFor(this.doc, vector));
+            if (announce) this._sendFrame(msg.from, replyFrameFor(this.doc));
+          }
         } else {
           const presence = decodePresence(body);
           if (presence) this.presence?.receive(presence);

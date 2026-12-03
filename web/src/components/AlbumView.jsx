@@ -37,7 +37,7 @@ function dateLabel(ms) {
  *   hub?: { base: string, room: string, fetch?: typeof fetch },
  * }} props
  */
-export function AlbumView({ doc, identity, db, mode, hub }) {
+export function AlbumView({ doc, identity, db, mode, hub, arrivals = 0 }) {
   const [, setTick] = useState(0);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState(null);
@@ -163,6 +163,7 @@ export function AlbumView({ doc, identity, db, mode, hub }) {
           db={db}
           mode={mode}
           hub={hub}
+          arrivals={arrivals}
           onClose={() => setOpenId(null)}
         />
       )}
@@ -170,7 +171,7 @@ export function AlbumView({ doc, identity, db, mode, hub }) {
   );
 }
 
-function PhotoDetail({ doc, photo, albums, identity, me, db, mode, hub, onClose }) {
+function PhotoDetail({ doc, photo, albums, identity, me, db, mode, hub, arrivals, onClose }) {
   const [src, setSrc] = useState(null);
   const [status, setStatus] = useState('');
   const [body, setBody] = useState('');
@@ -204,7 +205,7 @@ function PhotoDetail({ doc, photo, albums, identity, me, db, mode, hub, onClose 
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [photo.id]);
+  }, [photo.id, photo.blobId, arrivals]);
 
   function run(fn) {
     setError('');

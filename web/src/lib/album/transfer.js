@@ -84,6 +84,7 @@ export class Receiver {
     this.chunks = new Map();
     this.rejected = 0;
     this.done = false;
+    this._queue = Promise.resolve();
   }
 
   missing() {
@@ -99,7 +100,16 @@ export class Receiver {
     this.send({ type: 'want', missing: this.manifest ? this.missing() : [] });
   }
 
-  async onMessage(msg) {
+  /**
+   * Messages are handled one at a time, in arrival order. A chunk's hash check is async, so without
+   * this a 'sent' could be handled before the chunks it follows were stored, and the receiver would ask again.
+   */
+  onMessage(msg) {
+    this._queue = this._queue.then(() => this._handle(msg)).catch(() => {});
+    return this._queue;
+  }
+
+  async _handle(msg) {
     if (this.done) return;
     if (msg.type === 'manifest') {
       const manifest = validManifest(msg.manifest);

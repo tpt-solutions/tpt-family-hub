@@ -9,12 +9,17 @@
 
 use std::collections::{HashMap, HashSet};
 
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
 /// How long a room stays open for joining after creation.
 pub const ROOM_TTL_SECS: u64 = 24 * 3600;
 /// Failed join attempts allowed per client within `ATTEMPT_WINDOW_SECS`.
 pub const MAX_FAILED_ATTEMPTS: usize = 5;
 /// Window over which failed attempts are counted.
 pub const ATTEMPT_WINDOW_SECS: u64 = 600;
+/// Largest clock difference accepted for a presign proof, in seconds.
+pub const PRESIGN_SKEW_SECS: u64 = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoomError {
@@ -111,6 +116,16 @@ impl Rooms {
         Ok(peers)
     }
 
+    /// Refuse a request when this client has failed too often recently. Shared by joins and presigns.
+    pub fn check_attempt(&mut self, client: &str, now: u64) -> Result<(), RoomError> {
+        self.check_rate_limit(client, now)
+    }
+
+    /// Count a failed attempt from `client`.
+    pub fn note_failure(&mut self, client: &str, now: u64) {
+        self.record_failure(client, now);
+    }
+
     /// True if `device` has been admitted to a live room with `code`.
     pub fn is_member(&self, code: &str, device: &str, now: u64) -> bool {
         self.rooms
@@ -170,6 +185,44 @@ impl Rooms {
     fn record_failure(&mut self, client: &str, now: u64) {
         self.failed.entry(client.to_owned()).or_default().push(now);
     }
+}
+
+/// The text a presign proof covers. The method is lowercase. A newline in the key is refused by the caller.
+pub fn presign_message(device: &str, method: &str, key: &str, ts: u64) -> String {
+    format!("tpt-presign-v1
+{device}
+{method}
+{key}
+{ts}")
+}
+
+fn presign_mac(code: &str, device: &str, method: &str, key: &str, ts: u64) -> Hmac<Sha256> {
+    // HMAC accepts a key of any length, so this cannot fail.
+    let mut mac = Hmac::<Sha256>::new_from_slice(code.as_bytes()).expect("HMAC takes keys of any length");
+    mac.update(presign_message(device, method, key, ts).as_bytes());
+    mac
+}
+
+/// The proof a client sends with a presign request: HMAC-SHA256 keyed by the room code, as lowercase hex.
+/// The code is the room's shared secret, so holding a member's device id alone is not enough.
+pub fn presign_proof(code: &str, device: &str, method: &str, key: &str, ts: u64) -> String {
+    let bytes = presign_mac(code, device, method, key, ts).finalize().into_bytes();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Check a presign proof in constant time. Returns false for any malformed proof.
+pub fn verify_presign_proof(code: &str, device: &str, method: &str, key: &str, ts: u64, proof_hex: &str) -> bool {
+    let Some(bytes) = decode_hex(proof_hex) else {
+        return false;
+    };
+    presign_mac(code, device, method, key, ts).verify_slice(&bytes).is_ok()
+}
+
+fn decode_hex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 || !s.is_ascii() {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
 }
 
 #[cfg(test)]
@@ -265,5 +318,43 @@ mod tests {
         let second = rooms.create(0, "b", || calls.next().unwrap());
         assert_ne!(first, second);
         assert_eq!(second, "000006");
+    }
+
+    #[test]
+    fn presign_proof_verifies_only_with_the_right_code_and_fields() {
+        let p = presign_proof("123456", "dev-a", "put", "photos/x.webp", 1000);
+        assert!(verify_presign_proof("123456", "dev-a", "put", "photos/x.webp", 1000, &p));
+        assert!(!verify_presign_proof("654321", "dev-a", "put", "photos/x.webp", 1000, &p), "wrong code");
+        assert!(!verify_presign_proof("123456", "dev-b", "put", "photos/x.webp", 1000, &p), "other device");
+        assert!(!verify_presign_proof("123456", "dev-a", "get", "photos/x.webp", 1000, &p), "other method");
+        assert!(!verify_presign_proof("123456", "dev-a", "put", "photos/y.webp", 1000, &p), "other key");
+        assert!(!verify_presign_proof("123456", "dev-a", "put", "photos/x.webp", 1001, &p), "other time");
+        assert!(!verify_presign_proof("123456", "dev-a", "put", "photos/x.webp", 1000, "zz"), "not hex");
+        assert!(!verify_presign_proof("123456", "dev-a", "put", "photos/x.webp", 1000, ""), "empty");
+    }
+
+    #[test]
+    fn presign_proof_matches_a_fixed_vector() {
+        // Independent check: the same HMAC-SHA256 computed with Node's crypto over the same message.
+        let msg = presign_message("dev-a", "put", "photos/x.webp", 1000);
+        assert_eq!(msg, "tpt-presign-v1
+dev-a
+put
+photos/x.webp
+1000");
+        assert_eq!(
+            presign_proof("123456", "dev-a", "put", "photos/x.webp", 1000),
+            "4a1e14519301a04c115eae6158b4cd087988b26d03276a58c37b8a458b559ea1"
+        );
+    }
+
+    #[test]
+    fn presign_attempts_share_the_rate_limit() {
+        let mut rooms = Rooms::new();
+        for _ in 0..MAX_FAILED_ATTEMPTS {
+            rooms.note_failure("1.2.3.4", 100);
+        }
+        assert!(matches!(rooms.check_attempt("1.2.3.4", 100), Err(RoomError::RateLimited { .. })));
+        assert!(rooms.check_attempt("5.6.7.8", 100).is_ok());
     }
 }

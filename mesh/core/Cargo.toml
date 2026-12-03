@@ -1,6 +1,9 @@
 [package]
 name = "tpt-family-mesh-core"
 description = "Peer transport, Magic Link codec, and Noise XX for tpt-family-hub"
+readme = "README.md"
+keywords = ["p2p", "noise", "wasm", "magic-link", "mesh"]
+categories = ["network-programming", "cryptography", "wasm"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true

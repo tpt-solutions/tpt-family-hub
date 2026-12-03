@@ -34,8 +34,11 @@ function groupByCategory(items) {
 /**
  * @param {{ doc: import('yjs').Doc, identity: { deviceId: string, name: string } }} props
  */
-export function ListsView({ doc, identity }) {
+export function ListsView({ doc, identity, presence = null }) {
   const [, setTick] = useState(0);
+  // Presence: while a checkbox has focus, the family sees which item this device is checking.
+  const onActive = (text) => presence?.setLocal({ itemText: text });
+  useEffect(() => () => presence?.setLocal({ itemText: null }), [presence]);
   const [selected, setSelected] = useState(null);
   const [itemText, setItemText] = useState('');
   const [assignee, setAssigneeText] = useState('');
@@ -160,7 +163,7 @@ export function ListsView({ doc, identity }) {
                   <legend>{category}</legend>
                   <ul class="list-items">
                     {items.map((item) => (
-                      <ListRow key={item.id} item={item} list={list} run={run} doc={doc} by={me} />
+                      <ListRow key={item.id} item={item} list={list} run={run} doc={doc} by={me} onActive={onActive} />
                     ))}
                   </ul>
                 </fieldset>
@@ -170,7 +173,7 @@ export function ListsView({ doc, identity }) {
               <ul class="list-items">
                 {list.items.length === 0 && <li class="muted">Nothing here yet.</li>}
                 {list.items.map((item) => (
-                  <ListRow key={item.id} item={item} list={list} run={run} doc={doc} by={me} />
+                  <ListRow key={item.id} item={item} list={list} run={run} doc={doc} by={me} onActive={onActive} />
                 ))}
               </ul>
             )}
@@ -207,7 +210,7 @@ export function ListsView({ doc, identity }) {
   );
 }
 
-function ListRow({ item, list, run, doc, by }) {
+function ListRow({ item, list, run, doc, by, onActive = () => {} }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
   const [assigning, setAssigning] = useState(false);
@@ -220,6 +223,8 @@ function ListRow({ item, list, run, doc, by }) {
           type="checkbox"
           id={`item-${item.id}`}
           checked={item.done}
+          onFocus={() => onActive(item.text)}
+          onBlur={() => onActive(null)}
           onChange={(e) => run(() => setDone(doc, list.id, item.id, e.currentTarget.checked, { by }))}
         />
       )}

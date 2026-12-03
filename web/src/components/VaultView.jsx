@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { newMessageId } from '../lib/chat/model.js';
 import { wifiPayload, qrSvg } from '../lib/vault/wifi-qr.js';
+import { DocumentsPanel } from './DocumentsPanel.jsx';
 import {
   MIN_PASSPHRASE_CHARS,
   passphraseStrength,
@@ -40,7 +41,10 @@ const FIELD_LABELS = {
 /**
  * @param {{ doc: import('yjs').Doc, identity: { deviceId: string, privateKey: Uint8Array }, mesh: any }} props
  */
-export function VaultView({ doc, identity, mesh }) {
+/**
+ * @param {{ doc: any, identity: any, mesh: any, db?: any, hub?: any, arrivals?: number, onWantedIds?: (ids: string[]) => void }} props
+ */
+export function VaultView({ doc, identity, mesh, db = null, hub = null, arrivals = 0, onWantedIds = () => {} }) {
   const [, setTick] = useState(0);
   const [locked, setLocked] = useState(true);
   const [error, setError] = useState('');
@@ -213,7 +217,7 @@ export function VaultView({ doc, identity, mesh }) {
 
       <ul class="list-items" aria-label="Vault entries">
         {entries.length === 0 && <li class="muted">No entries yet.</li>}
-        {entries.map((e) =>
+        {entries.filter((e) => e.kind !== 'document').map((e) =>
           e.error ? (
             <li key={e.id} class="error">{e.error}</li>
           ) : (
@@ -239,6 +243,20 @@ export function VaultView({ doc, identity, mesh }) {
           ),
         )}
       </ul>
+
+      {db && (
+        <DocumentsPanel
+          doc={doc}
+          mesh={mesh}
+          vk={session.vk}
+          entries={entries}
+          db={db}
+          hub={hub}
+          identity={identity}
+          arrivals={arrivals}
+          onWantedIds={onWantedIds}
+        />
+      )}
 
       <form class="event-form" onSubmit={saveEntry} aria-label="Add a vault entry">
         <label for="v-type">Type</label>

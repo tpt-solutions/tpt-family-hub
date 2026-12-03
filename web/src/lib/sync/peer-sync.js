@@ -6,7 +6,7 @@
 
 import * as Y from 'yjs';
 import { frame, unframe, encodePresence, decodePresence, FRAME_DOC, FRAME_STATE, FRAME_TRANSFER } from './presence.js';
-import { stateVectorFrame, diffFrameFor } from './delta.js';
+import { announceFrame, parseVector, diffFrameFor, replyFrameFor } from './delta.js';
 
 export class PeerSync {
   /**
@@ -46,8 +46,11 @@ export class PeerSync {
         if (kind === FRAME_DOC) {
           Y.applyUpdate(this.doc, body, 'remote');
         } else if (kind === FRAME_STATE) {
-          // The other side says what it has. Send back only what it lacks.
-          this.channel.send(diffFrameFor(this.doc, body));
+          // The other side says what it has. Send back only what it lacks. An announce also asks for its
+          // own vector back, so whichever side was listening first still ends up with the other's updates.
+          const { announce, vector } = parseVector(body);
+          this.channel.send(diffFrameFor(this.doc, vector));
+          if (announce) this.channel.send(replyFrameFor(this.doc));
         } else if (kind === FRAME_TRANSFER) {
           this.onTransfer(JSON.parse(new TextDecoder().decode(body)));
         } else {
@@ -76,7 +79,7 @@ export class PeerSync {
 
   /** On each link-up, send our state vector. The other side replies with the updates we lack. */
   _announce() {
-    this.channel.send(stateVectorFrame(this.doc));
+    this.channel.send(announceFrame(this.doc));
   }
 
   _sendPresence(msg) {

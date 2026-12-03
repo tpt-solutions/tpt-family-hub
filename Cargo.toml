@@ -6,6 +6,6 @@ members = ["mesh/core", "cortex"]
 version = "0.2.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/PhillipT1/tpt-family-hub"
+repository = "https://github.com/tpt-solutions/tpt-family-hub"
 authors = ["TPT Solutions"]
 publish = false

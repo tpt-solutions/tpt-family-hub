@@ -57,3 +57,22 @@ test('a photo downloads on demand with a GET presign', async () => {
   assert.equal(new URL(hub.calls[0].url).searchParams.get('method'), 'get');
   assert.ok(blob instanceof Blob);
 });
+
+test('the presign request carries a proof made with the room code, which the daemon checks', async () => {
+  const { createHmac } = await import('node:crypto');
+  const hub = fakeHub();
+  await uploadToHub({ fetch: hub.fetch, base: 'http://hub.test', room: '123456', device: 'dev-a' }, { photoId: 'p1', blob: new Blob([new Uint8Array([1, 2, 3])]) });
+  const presign = new URL(hub.calls[0].url);
+  const ts = presign.searchParams.get('ts');
+  const proof = presign.searchParams.get('proof');
+  const key = presign.searchParams.get('key');
+  assert.match(ts, /^\d+$/);
+  assert.match(proof, /^[0-9a-f]{64}$/);
+  const expected = createHmac('sha256', '123456')
+    .update(['tpt-presign-v1', 'dev-a', 'put', key, ts].join('\n'))
+    .digest('hex');
+  assert.equal(proof, expected);
+  // The device id is not the secret: a different room code gives a different proof.
+  const { presignProof } = await import('../src/lib/album/storage.js');
+  assert.notEqual(await presignProof({ code: '654321', device: 'dev-a', method: 'put', key, ts }), proof);
+});

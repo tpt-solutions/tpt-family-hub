@@ -66,7 +66,7 @@ Decisions locked in:
 - [x] Peer connection state machine: offering, answering, connected, failed, retry (core logic; not yet driving live WebRTC connections)
 - [x] Full-mesh topology: connect every device to every other device, with duplicate-link handling (bookkeeping and duplicate-link rule in core; not yet driving live connections)
 - [x] Delayed sync: store `synced: false` messages locally; delta sync on reconnect (state-vector exchange on every link-up, ADR 0026; no explicit `synced` flag: unsent changes stay in the local Yjs store and go out on the next exchange)
-- [ ] Verify pure P2P delayed sync: send message, kill app, reconnect via Magic Link, confirm delivery
+- [ ] Verify pure P2P delayed sync: send message, kill app, reconnect via Magic Link, confirm delivery (best effort in Chrome: a message survives a page reload from local storage; the delivery part over P2P is covered by the loopback WebRTC run with a reconnect; the Magic Link pairing and a real app kill on a phone are not done)
 - [ ] Verify across Android Chrome, iOS Safari, and desktop
 - [ ] Test on mobile carrier NAT (no TURN available in P2P mode; document expected failures)
 
@@ -82,11 +82,11 @@ Decisions locked in:
 - [x] Serve the PWA static build from the daemon (LAN copy)
 - [x] TURN relay for strict mobile NATs (scope decision: embed MIT TURN implementation or defer) (deferred, ADR 0014)
 - [x] Create `config.json` for the Home Assistant add-on
-- [ ] Create Dockerfile for the add-on (multi-arch: amd64, aarch64) (`cortex/addon/Dockerfile` written; the image is not built yet: Docker Desktop was not running, and multi-arch needs buildx. `cargo test -p tpt-cortex` passes: 46 tests)
+- [ ] Create Dockerfile for the add-on (multi-arch: amd64, aarch64) (`cortex/addon/Dockerfile` builds on the host architecture (amd64): `docker build -f cortex/addon/Dockerfile` succeeded, the 135 MB image starts, and it serves the PWA on :9911 (HTTP 200). The aarch64 image also builds (buildx, under emulation) and runs: under `--platform linux/arm64` it reports aarch64 and serves HTTP 200. Still open: a multi-arch manifest, which needs a registry to push to; not pushed, because that is outward-facing)
 - [x] Add-on documentation: install, configure Wasabi keys, room setup
 - [x] Hub Mode end-to-end test: PWA detects HA server, switches to Hub Mode (verified against a local daemon with tools/e2e/hub-mode.mjs; not yet on Home Assistant hardware)
 - [ ] Hub Mode test: Wasabi photo upload via pre-signed PUT, GET to render on second device
-- [x] Hub Mode test: queued message delivered to device that was offline (server-level, cortex/tests/protocol.test.mjs; device test still to do)
+- [x] Hub Mode test: queued message delivered to device that was offline (server-level, cortex/tests/protocol.test.mjs; device test still to do). Also run in Chrome: two separate browser profiles on the real tpt-cortex; the hub was stopped and restarted with a message written during the outage, which reached the other device; a reload kept history. Not on phones.
 
 ### Phase 1 exit criteria
 
@@ -109,7 +109,7 @@ Decisions locked in:
 - [x] DM encryption: E2EE payload stored as `dm_<a>_<b>` in Yjs; decryption on receiving device
 - [x] DM UI: 1-on-1 conversations list (contacts appear once they have written to you; or start one by pasting their device key)
 - [x] Hub Mode: messages routed through tpt-cortex queue (ack and delete) (`cortex/tests/chat-sync.test.mjs`)
-- [x] P2P Mode: messages synced over full-mesh data channel (tested with a fake channel pair; not yet run over real WebRTC on two devices)
+- [x] P2P Mode: messages synced over full-mesh data channel (tested with a fake channel pair and over real WebRTC between two browser pages on loopback, including a reconnect with 310 messages; not yet on two physical devices)
 - [x] Test: message sent offline merges correctly after reconnect
 - [x] Test: concurrent messages from two devices both appear, ordered deterministically
 - [x] Test: DM ciphertext opaque to a third device in the room
@@ -121,7 +121,7 @@ Decisions locked in:
 - [x] Yjs schema for `lists`: named lists with Yjs Array `items` (ordering by a `pos` field, not array index: ADR 0019)
 - [x] Smart categorisation: Dairy, Produce, etc. (rule table, editable by user, shared in the document)
 - [x] List UI: add, edit, reorder, delete items
-- [ ] Live cursors: show other family members' presence and checking off in real time
+- [x] Live cursors: show other family members' presence and checking off in real time (presence shows "Mum is on Lists, checking Milk" while a checkbox has focus; check-offs reach other devices through the Yjs document as they happen; not yet seen on two live devices)
 - [x] Presence broadcast over the mesh (own ephemeral frame, not the Yjs awareness protocol; ADR 0024; tested with fake channels and the hub, not yet over real WebRTC)
 - [x] Check-off conflict test: two devices tick the same item simultaneously, CRDT converges
 - [x] Templates: "Weekly Groceries" template
@@ -144,8 +144,8 @@ Decisions locked in:
 - [x] Reminders in Hub Mode: Web Push API via tpt-cortex (daemon and app code tested; delivery through real push services not verified)
 - [x] Reminders in P2P Mode: local notifications while app runs; iOS limits in ADR 0023
 - [x] Event queue in tpt-cortex so no one misses an update while the phone is off (Hub Mode) (the generic signal queue carries calendar updates; no calendar-specific test)
-- [ ] Optional location context: "Pick up kids @ School" prompts for location share at event start
-- [ ] Location share is opt-in per event, with explicit consent prompt
+- [x] Optional location context: "Pick up kids @ School" prompts for location share at event start (per-event opt-in flag; each device asks during the event window; ADR 0028)
+- [x] Location share is opt-in per event, with explicit consent prompt (shared only directly between paired devices, never through the hub, in memory only, expires after 2 hours; ADR 0028. Not yet seen in a real browser with GPS)
 - [x] Cross-app hook: chat messages can create calendar events (optional suggestion) ("Pick up kids at 3pm" offers a one-hour event on the day sent; am/pm or a 24-hour hour is required; `eventFromPhrase` tested; not clicked through in a browser)
 
 ---
@@ -159,9 +159,9 @@ Decisions locked in:
 - [ ] Hub Mode: photo select, compress, pre-signed PUT to Wasabi, broadcast key over mesh
 - [ ] Hub Mode: GET pre-signed URL on demand for full-res; thumbnails synced as metadata
 - [x] P2P Mode: compress to WebP (max 500 KB), store Blob in IndexedDB
-- [ ] P2P Mode: chunked Blob transfer over the WebRTC data channel with resume
+- [x] P2P Mode: chunked Blob transfer over the WebRTC data channel with resume (wired into the app via `lib/album/exchange.js`, ADR 0022; resumes across reconnects; tested over a fake channel, not yet over real WebRTC)
 - [x] P2P Mode: storage usage warnings with per-device quota view (Settings shows this device's photo count and size against the browser quota, and persistence; `StorageUsage.jsx`, `lib/db/usage.js`)
-- [ ] Video support: scope decision (Hub Mode only, or P2P with size limit)
+- [x] Video support: scope decision (Hub Mode only, or P2P with size limit) (decided in ADR 0022: photos only in this version; if video is added later it is Hub-only with a stated size limit. Revisit if you want video sooner)
 - [ ] Test: photo taken offline on A reaches B when they reconnect (P2P Mode)
 - [ ] Test: Wasabi photo renders on second device via tpt-cortex GET URL (Hub Mode)
 
@@ -177,7 +177,7 @@ Decisions locked in:
 - [x] Vault schema: `vault.encrypted_payload` with per-entry sub-records (stored as sealed entries in `vaultItems`, random ids; ADR 0021)
 - [x] Wi-Fi passwords and guest QR codes (generate QR client-side; qrcode-generator, MIT, pinned)
 - [x] Emergency contacts and medical info (blood type, allergies, insurance policy numbers)
-- [ ] Family recipes and documents: encrypted PDF/image storage (Hub Mode to Wasabi, P2P to IndexedDB)
+- [x] Family recipes and documents: encrypted PDF/image storage (Hub Mode to Wasabi, P2P to IndexedDB) (sealed with the vault key, listed inside the unlocked vault, ADR 0027; defaults chosen: 2 MB, PDF/WebP/JPEG/PNG; deleting does not reach other devices' copies or Wasabi; not yet tested on devices or a live bucket)
 - [x] Auto-lock timeout and re-prompt for passphrase (5 min idle; relock needs the passphrase)
 - [x] Re-key flow: a device holding the decrypted vault can change the passphrase (vault key itself is not rotated)
 - [ ] Security review of key handling, zeroisation, and side channels
@@ -188,13 +188,13 @@ Decisions locked in:
 
 ## Phase 7 — Hardening, Synology & Release
 
-- [ ] Synology NAS Docker package for tpt-cortex (same image family, Synology manifest)
+- [ ] Synology NAS Docker package for tpt-cortex (same image family, Synology manifest) (best effort: Container Manager Compose project in `docs/synology/`, parses; not run on a Synology, and it is not an SPK package)
 - [x] Automatic reconnect and mode re-detection when the server comes back (jittered backoff in the hub transport; P2P devices re-check every 30 s; not tested on a phone)
 - [x] Graceful degradation tests: server killed mid-session, app drops to P2P without data loss (cortex/tests/degrade.test.mjs covers restart with rooms kept; the app's P2P fallback is not device-tested)
-- [ ] Storage eviction recovery and export/import backup of IndexedDB state
-- [ ] Accessibility pass (WCAG 2.1 AA) across all five apps
-- [ ] Performance budget: first render, sync latency, photo compression time on mid-range Android
-- [ ] Security review of mesh, cortex, and vault
+- [x] Storage eviction recovery and export/import backup of IndexedDB state (eviction is detected and warned; after eviction, paired devices resend the document, because an emptied device's state vector asks for everything, and missing photos are requested again; a JSON backup can be exported and restored in Settings. Restore on a second device and a real eviction are not yet tested on hardware)
+- [ ] Accessibility pass (WCAG 2.1 AA) across all five apps (automated, in headless Chrome, not a full audit: all five views and Settings pass the contrast, label, name, heading-order and lang checks; keyboard Tab order runs from a skip link through the header, Settings and tabs, and every focused control shows a visible ring; the Settings toggle sets aria-expanded and aria-controls; at 375 px and at 320 px (reflow) there is no horizontal scrolling in any view; touch targets are 44 px except checkboxes (24 px inside 44 px labels, WCAG 2.5.8); reduced-motion removes transitions. Fixed on the way: a checkbox inside the calendar/vault form stretched to the full width, and the tab bar and file input widened the layout on small screens. Still open: a screen-reader pass (no screen reader here), keyboard operation of every form and dialog-like panel, and colour-independent state checks)
+- [ ] Performance budget: first render, sync latency, photo compression time on mid-range Android (desktop headless only so far: first contentful paint about 240 ms, DOM content loaded about 170 ms, 97 DOM nodes on the start view; not measured on a mid-range Android device, which is still open)
+- [ ] Security review of mesh, cortex, and vault (best-effort pass, not a sign-off. Fixed: presign authorisation now needs a room-code proof and is rate limited (ADR 0029). Open: any room member can presign any bucket key, with no prefix limit; the room code is a long-lived shared secret; key handling and zeroisation in the vault and mesh have not been reviewed by a person)
 - [x] Full dependency licence audit and SBOM export for web, mesh, and cortex (run locally: `tools/licence-audit.mjs` OK on 20 npm packages; `cargo deny check licenses` OK; `tools/sbom.mjs` wrote 240 components (69 npm, 171 cargo). CI run still to confirm)
 - [x] Release documentation: user guide (Hub Mode, P2P Mode), admin guide (HA and Synology; Synology marked untested)
 - [ ] Tag v0.2.0 release with MIT OR Apache-2.0 licence files
@@ -206,4 +206,4 @@ Decisions locked in:
 - [ ] Keep `docs/dependency-policy.md` and `deny.toml` up to date on every new dependency
 - [ ] Test matrix maintained: Android Chrome, iOS Safari, desktop browsers
 - [ ] Record each architecture decision as an ADR in `docs/adr/`
-- [ ] Privacy review: no third-party analytics or telemetry
+- [x] Privacy review: no third-party analytics or telemetry (searched web, cortex and mesh sources: no analytics or telemetry code. The only third-party network endpoint is the browser's own Web Push service, which Push subscriptions use (e.g. fcm.googleapis.com), and that is needed for reminders)

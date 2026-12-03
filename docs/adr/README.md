@@ -32,3 +32,6 @@ deletion.
 | [0024](0024-presence-backup-reliability.md) | Presence, reconnect, backup, and degradation | Accepted |
 | [0025](0025-room-persistence.md) | Room persistence in the daemon (SQLite) | Accepted |
 | [0026](0026-delta-sync.md) | Delta sync on reconnect (state vectors) | Accepted |
+| [0027](0027-vault-documents.md) | Family documents in the vault (sealed bytes, no plaintext index) | Accepted |
+| [0028](0028-location-share.md) | Calendar location sharing (opt-in, direct only, expires) | Accepted |
+| [0029](0029-presign-authorisation.md) | Presign authorisation by room-code proof | Accepted |

@@ -8,6 +8,10 @@ export default defineConfig({
     jsx: 'automatic',
     jsxImportSource: 'preact',
   },
+  // Dev only: the wasm mesh package lives in ../mesh/pkg, outside this folder.
+  server: {
+    fs: { allow: ['..'] },
+  },
   build: {
     target: 'es2020',
     outDir: 'dist',

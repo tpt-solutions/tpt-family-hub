@@ -1,0 +1,26 @@
+# tpt-cortex on a Synology NAS through Container Manager (Projects).
+# STATUS: UNTESTED. Written from the add-on image and the daemon's environment variables
+# (cortex/src/config.rs). Not run on a Synology. See docs/admin-guide.md, "Synology NAS".
+#
+# Before you start:
+#   1. Build the image on a machine with Docker and push it to a registry your NAS can reach,
+#      or export it with `docker save` and import it in Container Manager. Set `image` to that name.
+#   2. Create /volume1/docker/tpt-cortex/data on the NAS for the room database.
+#   3. Put the secrets in /volume1/docker/tpt-cortex/.env (not in this file). See .env.example.
+
+services:
+  tpt-cortex:
+    image: ghcr.io/phillipt1/tpt-cortex:0.2.0   # placeholder: point this at your own registry
+    container_name: tpt-cortex
+    restart: unless-stopped
+    ports:
+      - "9911:9911"            # LAN only: do not forward this port on the router
+    env_file:
+      - .env
+    environment:
+      TPT_PORT: "9911"
+      TPT_DB: /data/cortex.sqlite3
+      TPT_WEB_DIR: /app/web
+      TPT_OPTIONS: /data/options.json
+    volumes:
+      - /volume1/docker/tpt-cortex/data:/data

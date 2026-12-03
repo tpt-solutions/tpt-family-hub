@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
 import { PeerSync } from '../src/lib/sync/peer-sync.js';
-import { stateVectorFrame, diffFrameFor } from '../src/lib/sync/delta.js';
+import { announceFrame, replyFrameFor, parseVector, diffFrameFor } from '../src/lib/sync/delta.js';
 import { FRAME_STATE, FRAME_DOC, unframe } from '../src/lib/sync/presence.js';
 import { appendMessage, snapshot } from '../src/lib/chat/doc.js';
 
@@ -32,6 +32,8 @@ class CountingChannel {
     this.onclose = null;
     this.bytesSent = 0;
     this.framesSent = [];
+    // When true, frames are lost in transit: the other end was not listening yet.
+    this.dropping = false;
   }
 
   send(data) {
@@ -39,6 +41,7 @@ class CountingChannel {
     const copy = new Uint8Array(data).slice();
     this.bytesSent += copy.length;
     this.framesSent.push(copy[0]);
+    if (this.dropping) return;
     this.peer.onmessage({ data: copy.buffer });
   }
 
@@ -50,12 +53,20 @@ class CountingChannel {
   }
 }
 
-test('state vector frames round-trip through the frame helpers', () => {
+test('announce and reply vectors round-trip through the frame helpers', () => {
   const doc = new Y.Doc();
   appendMessage(doc, msg('m1', 1, 'hello'));
-  const { kind, body } = unframe(stateVectorFrame(doc));
-  assert.equal(kind, FRAME_STATE);
-  assert.deepEqual(body, Y.encodeStateVector(doc));
+  const announce = unframe(announceFrame(doc));
+  assert.equal(announce.kind, FRAME_STATE);
+  assert.deepEqual(parseVector(announce.body), { announce: true, vector: Y.encodeStateVector(doc) });
+  const reply = unframe(replyFrameFor(doc));
+  assert.equal(reply.kind, FRAME_STATE);
+  assert.deepEqual(parseVector(reply.body), { announce: false, vector: Y.encodeStateVector(doc) });
+});
+
+test('a vector with an unknown flag or no vector is rejected', () => {
+  assert.throws(() => parseVector(new Uint8Array([])));
+  assert.throws(() => parseVector(new Uint8Array([7, 0])));
 });
 
 test('a diff against a vector holds only what the other side lacks', () => {
@@ -81,7 +92,7 @@ test('a device that holds nothing gets the full document from a diff', () => {
   assert.deepEqual(bodies(empty), ['one', 'two']);
 });
 
-test('reconnect sends a state vector and a diff, not the whole document', () => {
+test('reconnect exchanges vectors and diffs, not the whole document', () => {
   const phone = new Y.Doc();
   const tablet = new Y.Doc();
   // A long shared history that both devices already have.
@@ -104,6 +115,26 @@ test('reconnect sends a state vector and a diff, not the whole document', () => 
   // Each side sent one vector and one diff. Neither sent the full history.
   assert.ok(pc.bytesSent < fullSize / 10, `phone sent ${pc.bytesSent} bytes, full state is ${fullSize}`);
   assert.ok(tc.bytesSent < fullSize / 10, `tablet sent ${tc.bytesSent} bytes, full state is ${fullSize}`);
+});
+
+test('a vector lost before the other side listens is recovered by its own announce', () => {
+  const a = new Y.Doc();
+  const b = new Y.Doc();
+  appendMessage(a, msg('a1', 1, 'written on a'));
+  appendMessage(b, msg('b1', 2, 'written on b'));
+  const [ac, bc] = countingPair();
+  new PeerSync({ doc: a, channel: ac });
+  new PeerSync({ doc: b, channel: bc });
+
+  // A opens first and its announce is lost: B is not listening yet.
+  ac.dropping = true;
+  ac.open();
+  ac.dropping = false;
+  // B opens and announces. A answers with what B lacks and with its own vector, so B sends A what A lacks.
+  bc.open();
+
+  assert.deepEqual(bodies(a), ['written on a', 'written on b']);
+  assert.deepEqual(bodies(b), ['written on a', 'written on b']);
 });
 
 test('live edits after the link is up still flow as updates', () => {

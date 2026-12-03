@@ -54,10 +54,15 @@ fallback.
 - **EXIF:** the pipeline re-encodes through a canvas, which writes a new WebP without the original
   metadata. We have not verified this on every browser, and we do not claim EXIF stripping as a
   guarantee. Location data in EXIF may therefore be removed in practice, but this is unverified.
-- **P2P transfer is not connected to the app.** `transfer.js` is tested with a fake channel pair. The
-  data channel (`PeerSync`) does not yet carry transfer frames, and the app does not yet ask a
-  paired device for missing photos. Until that wiring is done, a P2P photo stays on the device that
-  took it.
+- **P2P transfer is wired, with limits.** `exchange.js` runs one per session. It requests the full-size
+  photos this device lacks (on link-up, and when the album changes), serves photos the peer asks for,
+  and sends everything as `FRAME_TRANSFER` frames (`presence.js`). Transfers resume across reconnects:
+  the receiver keeps its verified chunks. A manifest from a peer is checked before use (`validManifest`:
+  at most 2 MB, consistent sizes and hashes). Messages are handled in arrival order, so a `sent` cannot
+  overtake the chunks before it. Tested with a real `PeerSync` over a fake channel, including a corrupted
+  chunk. Not yet tested over a real WebRTC channel. A photo added while apart arrives on the next link-up.
+- **Photo arrival in the UI:** when a photo finishes arriving, the open photo view reloads it. A photo
+  not yet on this device still shows its thumbnail and says so.
 - **Hub Mode upload and download** are tested against a fake fetch and the presign contract. They
   have not been run against a live Wasabi bucket.
 - **Storage limits:** the IndexedDB quota is the browser's. The per-device storage view from the plan

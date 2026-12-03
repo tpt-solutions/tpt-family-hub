@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -186,22 +187,35 @@ test('bad frames get an error reply and the connection stays open', async () => 
   a.close();
 });
 
-test('presign: members get a URL; non-members are refused', async () => {
+// A presign request is authorised by a proof made with the room code (rooms.rs, presign_proof).
+function presignUrl(code, device, method, key, extra = '') {
+  const ts = Math.floor(Date.now() / 1000);
+  const proof = createHmac('sha256', code).update(['tpt-presign-v1', device, method.toLowerCase(), key, ts].join('\n')).digest('hex');
+  return `${base}/api/presign?room=${code}&device=${device}&method=${method}&key=${key}&ts=${ts}&proof=${proof}${extra}`;
+}
+
+test('presign: members with a proof get a URL; non-members and bad proofs are refused', async () => {
   const a = await connect();
   a.send({ op: 'create', device: 'uploader' });
   const { code } = await a.next((m) => m.op === 'created');
 
-  const member = await fetch(`${base}/api/presign?room=${code}&device=uploader&method=PUT&key=photos/a.webp`);
+  const member = await fetch(presignUrl(code, 'uploader', 'PUT', 'photos/a.webp'));
   assert.equal(member.status, 200);
   const body = await member.json();
   assert.match(body.url, /^https:\/\/family-test\.s3\.us-east-1\.wasabisys\.com\/photos\/a\.webp\?/);
   assert.match(body.url, /X-Amz-Signature=[0-9a-f]{64}$/);
   assert.ok(!body.url.includes('test-secret-not-real'), 'the secret must never appear in a URL');
 
-  const outsider = await fetch(`${base}/api/presign?room=${code}&device=nobody&method=GET&key=photos/a.webp`);
+  const outsider = await fetch(presignUrl(code, 'nobody', 'GET', 'photos/a.webp'));
   assert.equal(outsider.status, 403);
 
-  const tooLong = await fetch(`${base}/api/presign?room=${code}&device=uploader&method=GET&key=a&expires=999999`);
+  // The device id alone is not enough: a proof made with a guessed code is refused.
+  const guessedTs = Math.floor(Date.now() / 1000);
+  const guessed = createHmac('sha256', '000000').update(['tpt-presign-v1', 'uploader', 'put', 'photos/a.webp', guessedTs].join('\n')).digest('hex');
+  const forged = await fetch(`${base}/api/presign?room=${code}&device=uploader&method=PUT&key=photos/a.webp&ts=${guessedTs}&proof=${guessed}`);
+  assert.equal(forged.status, 403);
+
+  const tooLong = await fetch(presignUrl(code, 'uploader', 'GET', 'a', '&expires=999999'));
   assert.equal(tooLong.status, 400);
   a.close();
 });

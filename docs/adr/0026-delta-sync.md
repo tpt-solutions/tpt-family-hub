@@ -12,14 +12,23 @@ missing changes to cross the link.
 ## Decision
 
 On every link-up, each side sends a **state vector** (`Y.encodeStateVector`): a compact summary of what
-the device has. The other side replies with `Y.encodeStateAsUpdate(doc, stateVector)`, which holds only
-the updates the sender lacks. Both sides send a vector, so both receive what they are missing.
+the device has. The vector carries a one-byte flag:
+
+- flag 1, **announce**: the sender has just connected. The receiver replies with
+  `Y.encodeStateAsUpdate(doc, stateVector)` (only the updates the sender lacks) and then with its own
+  vector, flag 0.
+- flag 0, **reply**: the receiver sends its diff and does not answer again.
+
+Why both: a vector can arrive before the other side is listening (the first link-up message is lost).
+Each side's own announce still gets an answer, so both ends receive what they are missing whichever
+side was listening first. Duplicate updates are harmless because Yjs ignores updates it already has.
 
 - New frame kind `FRAME_STATE = 2` in `web/src/lib/sync/presence.js`. The existing kinds are unchanged:
   `FRAME_DOC = 0` (Yjs update) and `FRAME_PRESENCE = 1`.
-- `web/src/lib/sync/delta.js` builds both frames: `stateVectorFrame` and `diffFrameFor`.
-- P2P (`peer-sync.js`): the vector is sent in `onopen`. Replies go back on the same channel.
-- Hub (`hub-transport.js`): the vector is sent to each peer on join and on `peer-joined`. The reply is
+- `web/src/lib/sync/delta.js` builds the frames: `announceFrame`, `replyFrameFor`, `diffFrameFor`, and
+  parses a vector with `parseVector`.
+- P2P (`peer-sync.js`): the announce is sent in `onopen`. Replies go back on the same channel.
+- Hub (`hub-transport.js`): the announce is sent to each peer on join and on `peer-joined`. Replies are
   addressed to the `from` device of the signal. Signals without `from` are not answered.
 - Live edits are unchanged: each local update is still sent as a `FRAME_DOC` frame as it happens.
 
@@ -41,8 +50,10 @@ the updates the sender lacks. Both sides send a vector, so both receive what the
 
 ## Limits
 
-- Not verified on real devices or a real WebRTC channel. The P2P path is tested with a fake channel
-  pair that opens both ends before either replies. A real channel behaves the same way once both ends
-  report open.
+- Tested with a fake channel pair (including a case where the first announce is lost) and over real
+  WebRTC between two browser pages on loopback (`webrtc.mjs` in the scratchpad, not in the repo). That run
+  found the lost-first-vector gap: before the reply flag, B reached 310 messages and A stayed at 305.
+  After the fix, both sides reach 310 and the reconnect sends about 1 KB per side against an 81 KB state.
+- Not verified on real devices or across a network (only loopback).
 - The hub path is tested against the in-process fake hub in `presence.test.js`, not the Rust daemon
   through `cortex/tests/`.

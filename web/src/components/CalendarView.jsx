@@ -15,7 +15,7 @@ function dayLabel(ms) {
 }
 
 function blankForm(day) {
-  return { title: '', date: dayKey(day), startTime: '09:00', endTime: '10:00', assignees: '', location: '', recurrence: 'none' };
+  return { title: '', date: dayKey(day), startTime: '09:00', endTime: '10:00', assignees: '', location: '', recurrence: 'none', locationAsk: false };
 }
 
 function formFromEvent(e) {
@@ -27,6 +27,7 @@ function formFromEvent(e) {
     assignees: e.assignees.join(', '),
     location: e.location ?? '',
     recurrence: e.recurrence,
+    locationAsk: e.locationAsk === true,
   };
 }
 
@@ -88,6 +89,7 @@ export function CalendarView({ doc, identity }) {
         assignees: form.assignees.split(',').map((a) => a.trim()).filter(Boolean),
         location: form.location,
         recurrence: form.recurrence,
+        locationAsk: form.locationAsk === true,
       };
       if (form.editingId) editEvent(doc, form.editingId, fields, { by: me });
       else createEvent(doc, { ...fields, by: me });
@@ -160,6 +162,10 @@ export function CalendarView({ doc, identity }) {
           <input id="ev-who" value={form.assignees} onInput={(e) => setForm({ ...form, assignees: e.currentTarget.value })} />
           <label for="ev-where">Location (optional)</label>
           <input id="ev-where" value={form.location} onInput={(e) => setForm({ ...form, location: e.currentTarget.value })} />
+          <label class="row">
+            <input type="checkbox" checked={form.locationAsk} onChange={(e) => setForm({ ...form, locationAsk: e.currentTarget.checked })} />
+            Ask the family to share their location at the start (each device asks first; shared only between paired devices)
+          </label>
           <label for="ev-repeat">Repeats</label>
           <select id="ev-repeat" value={form.recurrence} onChange={(e) => setForm({ ...form, recurrence: e.currentTarget.value })}>
             {RECURRENCE.map((r) => (

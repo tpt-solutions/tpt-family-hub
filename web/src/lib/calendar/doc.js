@@ -2,7 +2,7 @@
 // Schema and conflict rules: docs/adr/0020-calendar-schema.md.
 //
 // doc.getMap('calEvents'): eventId -> Y.Map { id, deleted, revs: Y.Map<revId -> revision> }
-// A revision is written once and never changed: { base: revId[], by, at, title, start, end, assignees, location, recurrence }.
+// A revision is written once and never changed: { base: revId[], by, at, title, start, end, assignees, location, recurrence, locationAsk }.
 // Its base lists the revisions it was made from. A revision that no other revision lists as a base is
 // a head. One head means no conflict. Several heads mean two devices edited the same event apart.
 
@@ -10,7 +10,7 @@ import * as Y from 'yjs';
 import { RECURRENCE } from './model.js';
 
 const EVENTS = 'calEvents';
-const CONTENT = ['title', 'start', 'end', 'assignees', 'location', 'recurrence'];
+const CONTENT = ['title', 'start', 'end', 'assignees', 'location', 'recurrence', 'locationAsk'];
 
 function eventsMap(doc) {
   return doc.getMap(EVENTS);
@@ -35,6 +35,8 @@ function validate(fields) {
     assignees: [...new Set((fields.assignees ?? []).map((a) => String(a).trim()).filter(Boolean))],
     location: String(fields.location ?? '').trim() || null,
     recurrence,
+    // Opt-in: devices ask for a location share during the event (docs/adr/0028-location-share.md).
+    locationAsk: fields.locationAsk === true,
   };
 }
 
@@ -123,6 +125,7 @@ export function eventsSnapshot(doc) {
       assignees: top.assignees ?? [],
       location: top.location ?? null,
       recurrence: top.recurrence ?? 'none',
+      locationAsk: top.locationAsk === true,
       conflicts: list.length > 1 ? list.map((h) => ({ revId: h.id, by: h.by, at: h.at, ...content(h) })) : [],
     });
   }

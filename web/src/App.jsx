@@ -18,6 +18,9 @@ import { SideDrawer } from './components/SideDrawer.jsx';
 import { ModeIndicator } from './components/ModeIndicator.jsx';
 import { StorageWarning } from './components/StorageWarning.jsx';
 import { StorageUsage } from './components/StorageUsage.jsx';
+import { BlobExchange } from './lib/album/exchange.js';
+import { LocationPanel } from './components/LocationPanel.jsx';
+import { validLocationShare } from './lib/location/share.js';
 import { SettingsPanel } from './components/SettingsPanel.jsx';
 import { Placeholder } from './components/Placeholder.jsx';
 import { P2PPairing } from './components/P2PPairing.jsx';
@@ -45,6 +48,8 @@ export function App() {
   const [boot, setBoot] = useState(null);
   const [booting, setBooting] = useState(true);
   const [storage, setStorage] = useState(null);
+  const [arrivals, setArrivals] = useState(0); // counts photos that finished arriving from a paired device
+  const [locationShares, setLocationShares] = useState([]); // live location shares (ADR 0028), never stored
   const [showSettings, setShowSettings] = useState(false);
   const [session, setSession] = useState(null); // { store, identity, mesh }
   const [hub, setHub] = useState(null);
@@ -190,12 +195,42 @@ export function App() {
     setHubNotice('');
   }
 
+  // One photo exchange per session, so a partial photo resumes after a reconnect (ADR 0022).
+  // It sends through whichever paired device is open.
+  const exchangeRef = useRef(null);
+  const vaultWantedRef = useRef([]); // document blob ids, set by the vault while it is unlocked
+  if (session && exchangeRef.current?.doc !== session.store.doc) {
+    exchangeRef.current?.close();
+    exchangeRef.current = new BlobExchange({
+      db: session.store.db,
+      doc: session.store.doc,
+      send: (envelope) => [...peersRef.current].find((p) => p.open)?.sendTransfer(envelope) ?? false,
+      onStored: () => setArrivals((n) => n + 1),
+      extraBlobIds: () => vaultWantedRef.current,
+    });
+  }
+  const onVaultWantedIds = (ids) => {
+    vaultWantedRef.current = ids;
+    exchangeRef.current?.requestMissing();
+  };
+
   const onChannel = (channel) => {
+    const exchange = exchangeRef.current;
     const sync = new PeerSync({
       doc: session.store.doc,
       channel,
       presence: session.presence,
       onChange: () => setPeerCount([...peersRef.current].filter((p) => p.open).length),
+      onTransfer: (envelope) => {
+        // Location shares are not photos. Check them, and keep them in memory only.
+        if (envelope?.type === 'location') {
+          const share = validLocationShare(envelope, Date.now());
+          if (share) setLocationShares((prev) => [...prev, share].slice(-50));
+          return;
+        }
+        exchange.onMessage(envelope);
+      },
+      onOpen: () => exchange.resume(),
     });
     peersRef.current.add(sync);
     setPeerCount([...peersRef.current].filter((p) => p.open).length);
@@ -206,6 +241,7 @@ export function App() {
 
   return (
     <div class="app">
+      <a class="skip-link" href="#main">Skip to main content</a>
       <header class="topbar">
         <h1 class="brand">tpt-family-hub</h1>
         {boot ? (
@@ -213,15 +249,27 @@ export function App() {
         ) : (
           <span class="badge detecting" role="status">Detecting…</span>
         )}
-        <button class="ghost" type="button" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+        <button class="ghost" type="button" aria-expanded={showSettings} aria-controls="settings-panel" onClick={() => setShowSettings(!showSettings)}>
           Settings
         </button>
       </header>
 
       <StorageWarning status={storage} />
 
+      {session && (
+        <LocationPanel
+          doc={session.store.doc}
+          identity={session.identity}
+          mode={boot?.mode === 'hub' ? 'hub' : 'p2p'}
+          peerCount={peerCount}
+          shares={locationShares}
+          onShared={(share) => setLocationShares((prev) => [...prev, share].slice(-50))}
+          sendToPeers={(msg) => [...peersRef.current].filter((p) => p.open).reduce((n, p) => n + (p.sendTransfer(msg) ? 1 : 0), 0)}
+        />
+      )}
+
       {showSettings && (
-        <>
+        <div id="settings-panel">
           <SettingsPanel
             override={override}
             overrideValues={OVERRIDE_VALUES}
@@ -236,7 +284,7 @@ export function App() {
               <StorageUsage db={session.store.db} />
             </>
           )}
-        </>
+        </div>
       )}
 
       {presentPeers.length > 0 && (
@@ -271,7 +319,7 @@ export function App() {
                   <p class="muted">Opening your local store…</p>
                 )
               ) : current.id === 'lists' && session ? (
-                <ListsView doc={session.store.doc} identity={session.identity} />
+                <ListsView doc={session.store.doc} identity={session.identity} presence={session.presence} />
               ) : current.id === 'calendar' && session ? (
                 <CalendarView doc={session.store.doc} identity={session.identity} />
               ) : current.id === 'album' && session ? (
@@ -281,9 +329,18 @@ export function App() {
                   db={session.store.db}
                   mode={boot?.mode === 'hub' ? 'hub' : 'p2p'}
                   hub={albumHub}
+                  arrivals={arrivals}
                 />
               ) : current.id === 'vault' && session ? (
-                <VaultView doc={session.store.doc} identity={session.identity} mesh={session.mesh} />
+                <VaultView
+                  doc={session.store.doc}
+                  identity={session.identity}
+                  mesh={session.mesh}
+                  db={session.store.db}
+                  hub={albumHub}
+                  arrivals={arrivals}
+                  onWantedIds={onVaultWantedIds}
+                />
               ) : (
                 <Placeholder tab={current} mode={boot?.mode ?? 'p2p'} />
               )}

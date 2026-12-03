@@ -46,7 +46,7 @@ use tokio_tungstenite::tungstenite::protocol::{Message, Role, WebSocketConfig};
 use tokio_tungstenite::WebSocketStream;
 
 use crate::queue::Queue;
-use crate::rooms::{Rooms, ROOM_TTL_SECS};
+use crate::rooms::{self, Rooms, ROOM_TTL_SECS};
 use crate::s3::{self, Method as S3Method, S3Config};
 
 /// Largest client frame accepted. Signalling payloads are a few KB at most.
@@ -174,7 +174,7 @@ async fn handle(
             StatusCode::OK,
             &json!({ "ok": true, "service": "tpt-cortex", "version": env!("CARGO_PKG_VERSION") }),
         ),
-        "/api/presign" => presign(&state, req.uri().query().unwrap_or("")),
+        "/api/presign" => presign(&state, req.uri().query().unwrap_or(""), &addr.ip().to_string()),
         _ => match web_dir {
             Some(dir) => static_file(&dir, &path).await,
             None => text(StatusCode::NOT_FOUND, "not found"),
@@ -413,6 +413,10 @@ pub struct PresignQuery {
     pub method: String,
     pub key: String,
     pub expires: Option<u64>,
+    /// Unix seconds when the client made the proof.
+    pub ts: u64,
+    /// HMAC-SHA256 of the request, keyed by the room code (see rooms::presign_proof), as hex.
+    pub proof: String,
 }
 
 /// Parse `a=1&b=2` into decoded pairs. Unknown and repeated keys are kept; the first wins on lookup.
@@ -440,23 +444,41 @@ fn parse_presign_query(query: &str) -> Result<PresignQuery, String> {
         method: need("method")?,
         key: need("key")?,
         expires,
+        ts: need("ts")?.parse::<u64>().map_err(|_| "ts must be a number of seconds".to_string())?,
+        proof: need("proof")?,
     })
 }
 
-fn presign(state: &AppState, query: &str) -> Response<Body> {
+fn presign(state: &AppState, query: &str, client: &str) -> Response<Body> {
     let q = match parse_presign_query(query) {
         Ok(q) => q,
         Err(e) => return json(StatusCode::BAD_REQUEST, &json!({ "error": e })),
     };
     let now = (state.clock)();
-    if !lock(&state.rooms).is_member(&q.room, &q.device, now) {
-        return json(StatusCode::FORBIDDEN, &json!({ "error": "not a room member" }));
-    }
     let method = match q.method.to_ascii_uppercase().as_str() {
         "GET" => S3Method::Get,
         "PUT" => S3Method::Put,
         _ => return json(StatusCode::BAD_REQUEST, &json!({ "error": "method must be get or put" })),
     };
+    if q.key.contains('\n') {
+        return json(StatusCode::BAD_REQUEST, &json!({ "error": "key may not contain a newline" }));
+    }
+    {
+        // The room code is the shared secret. Every failed check counts against the client, as joins do,
+        // so the 6-digit code cannot be guessed through this route either.
+        let mut rooms = lock(&state.rooms);
+        if rooms.check_attempt(client, now).is_err() {
+            return json(StatusCode::TOO_MANY_REQUESTS, &json!({ "error": "too many failed attempts; try again later" }));
+        }
+        let fresh = now.abs_diff(q.ts) <= rooms::PRESIGN_SKEW_SECS;
+        let lower = q.method.to_ascii_lowercase();
+        let proof_ok = fresh && rooms::verify_presign_proof(&q.room, &q.device, &lower, &q.key, q.ts, &q.proof);
+        if !proof_ok || !rooms.is_member(&q.room, &q.device, now) {
+            rooms.note_failure(client, now);
+            let hint = if fresh { "not a room member, or the proof is wrong" } else { "the request time is too far from the server's clock" };
+            return json(StatusCode::FORBIDDEN, &json!({ "error": hint }));
+        }
+    }
     let Some(cfg) = state.s3.as_ref() else {
         return json(StatusCode::SERVICE_UNAVAILABLE, &json!({ "error": "cloud storage is not configured" }));
     };
@@ -550,8 +572,10 @@ mod tests {
 
     #[test]
     fn query_parsing_decodes_values() {
-        let q = parse_presign_query("room=123456&device=mum%2Fphone&method=put&key=photos%2F2026%20trip.webp&expires=60")
-            .unwrap();
+        let q = parse_presign_query(
+            "room=123456&device=mum%2Fphone&method=put&key=photos%2F2026%20trip.webp&expires=60&ts=1000&proof=ab",
+        )
+        .unwrap();
         assert_eq!(q.device, "mum/phone");
         assert_eq!(q.key, "photos/2026 trip.webp");
         assert_eq!(q.expires, Some(60));
@@ -579,5 +603,90 @@ mod tests {
         assert_eq!(content_type(Path::new("app.wasm")), "application/wasm");
         assert_eq!(content_type(Path::new("manifest.webmanifest")), "application/manifest+json");
         assert_eq!(content_type(Path::new("x.bin")), "application/octet-stream");
+    }
+
+    const NOW: u64 = 1_000_000;
+
+    fn test_state() -> Arc<AppState> {
+        let mut st = Arc::try_unwrap(AppState::new(Queue::open_in_memory().unwrap(), Some(aws_config())))
+            .ok()
+            .expect("fresh state has one owner");
+        st.clock = || NOW;
+        Arc::new(st)
+    }
+
+    fn aws_config() -> S3Config {
+        S3Config {
+            access_key: "AKIAIOSFODNN7EXAMPLE".into(),
+            secret_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
+            region: "us-east-1".into(),
+            bucket: "examplebucket".into(),
+            endpoint_host: "s3.amazonaws.com".into(),
+        }
+    }
+
+    /// A room with `dev-a` in it. Returns the room code.
+    fn room_with_member(state: &AppState) -> String {
+        state.rooms.lock().unwrap().create(NOW, "dev-a", || 7)
+    }
+
+    fn query(room: &str, device: &str, method: &str, key: &str, ts: u64, proof: &str) -> String {
+        format!("room={room}&device={device}&method={method}&key={key}&ts={ts}&proof={proof}")
+    }
+
+    #[test]
+    fn presign_needs_a_proof_made_with_the_room_code() {
+        let state = test_state();
+        let code = room_with_member(&state);
+        let good = rooms::presign_proof(&code, "dev-a", "put", "photos/x.webp", NOW);
+        let ok = presign(&state, &query(&code, "dev-a", "PUT", "photos/x.webp", NOW, &good), "1.1.1.1");
+        assert_eq!(ok.status(), StatusCode::OK);
+
+        // The device id alone is not enough: a proof made with a guessed code is refused.
+        let guessed = rooms::presign_proof("000000", "dev-a", "put", "photos/x.webp", NOW);
+        let bad = presign(&state, &query(&code, "dev-a", "put", "photos/x.webp", NOW, &guessed), "2.2.2.2");
+        assert_eq!(bad.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn presign_refuses_a_stale_proof_and_a_non_member() {
+        let state = test_state();
+        let code = room_with_member(&state);
+        let old = NOW - rooms::PRESIGN_SKEW_SECS - 1;
+        let proof_old = rooms::presign_proof(&code, "dev-a", "get", "photos/x.webp", old);
+        let stale = presign(&state, &query(&code, "dev-a", "get", "photos/x.webp", old, &proof_old), "3.3.3.3");
+        assert_eq!(stale.status(), StatusCode::FORBIDDEN);
+
+        let proof_b = rooms::presign_proof(&code, "dev-b", "get", "photos/x.webp", NOW);
+        let outsider = presign(&state, &query(&code, "dev-b", "get", "photos/x.webp", NOW, &proof_b), "4.4.4.4");
+        assert_eq!(outsider.status(), StatusCode::FORBIDDEN, "dev-b never joined");
+    }
+
+    #[test]
+    fn failed_presigns_are_rate_limited_per_client() {
+        let state = test_state();
+        let code = room_with_member(&state);
+        for _ in 0..rooms::MAX_FAILED_ATTEMPTS {
+            let wrong = rooms::presign_proof("000000", "dev-a", "put", "k", NOW);
+            let r = presign(&state, &query(&code, "dev-a", "put", "k", NOW, &wrong), "5.5.5.5");
+            assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        }
+        // Even a correct proof from the same client is refused now.
+        let good = rooms::presign_proof(&code, "dev-a", "put", "k", NOW);
+        let limited = presign(&state, &query(&code, "dev-a", "put", "k", NOW, &good), "5.5.5.5");
+        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+        // Another client is not affected.
+        let other = presign(&state, &query(&code, "dev-a", "put", "k", NOW, &good), "6.6.6.6");
+        assert_eq!(other.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn a_key_with_a_newline_is_refused() {
+        let state = test_state();
+        let code = room_with_member(&state);
+        let proof = rooms::presign_proof(&code, "dev-a", "put", "a
+b", NOW);
+        let r = presign(&state, &query(&code, "dev-a", "put", "a%0Ab", NOW, &proof), "7.7.7.7");
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
     }
 }

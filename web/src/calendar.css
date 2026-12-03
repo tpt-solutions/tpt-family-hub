@@ -20,10 +20,18 @@
   grid-column: 1 / -1;
 }
 
-.event-form input,
+.event-form input:not([type='checkbox']):not([type='radio']),
 .event-form select {
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
+}
+
+/* Narrow screens: one column, so labels and inputs get the full width (fixes overflow at 320 px). */
+@media (max-width: 560px) {
+  .event-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .conflicts {

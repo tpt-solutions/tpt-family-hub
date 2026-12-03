@@ -123,4 +123,9 @@ Installation, options and the add-on store entry are in [cortex/addon/DOCS.md](.
 
 ## Synology NAS
 
-A Synology package is **planned, not built and not tested**. Running the container image on a Synology with Container Manager is possible in principle, but it has not been tried. Treat any Synology instructions as untested until this section says otherwise.
+There is no Synology package (SPK). A Container Manager project is provided instead: `docs/synology/docker-compose.yml` and `docs/synology/.env.example`. The Compose file parses, and it is built from the same image and environment variables as the add-on. **It has not been run on a Synology.** Treat these steps as untested until this section says otherwise.
+
+1. Build and publish the image from a machine with Docker, or export it with `docker save`. Set `image` in the Compose file to a name your NAS can pull or import.
+2. Create `/volume1/docker/tpt-cortex/data` for the room database.
+3. Copy `.env.example` to `.env` in `/volume1/docker/tpt-cortex/`, fill in the values, and keep it private.
+4. In Container Manager, create a Project from the Compose file. Keep port 9911 on the LAN only.
