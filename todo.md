@@ -29,7 +29,7 @@ Decisions locked in:
 - [x] Write `tools/` licence audit script (npm side: `license-checker` or equivalent, MIT-compatible allow-list) (zero-dependency script)
 - [x] Add `deny.toml` for cargo-deny: allow-list = MIT, BSD-2, BSD-3, Zlib, ISC, Unlicense, CC0; deny = Apache-2.0-only, GPL, AGPL, MPL, proprietary (Rust side currently fails on three crates, ADR 0013)
 - [x] Add MIT-resolution config for dual-licensed crates (`default-features = false`, MIT-only feature flags) (applied to snow, base64, flate2; see ADR 0007)
-- [x] Wire licence audit into CI (fail build on forbidden licence) (workflow added; currently fails on the open decisions, ADRs 0008 and 0013)
+- [x] Wire licence audit into CI (fail build on forbidden licence) (workflow added; local runs pass: `tools/licence-audit.mjs` OK, `cargo deny check licenses` OK, ADRs 0008 and 0013 resolved; CI run not yet confirmed)
 - [x] Add `docs/dependency-policy.md` recording the allow-list and resolution rules
 - [x] Add `docs/adr/` folder with first ADRs: architecture, mode detection, identity model
 
@@ -40,7 +40,7 @@ Decisions locked in:
 ### Milestone 1 — Core PWA Shell & Local State (Week 1)
 
 - [x] Scaffold Svelte project in `web/` (Vite, TypeScript) (done as a Preact app in plain JavaScript with JSDoc: ADR 0004, ADR 0006, ADR 0015)
-- [x] Add licence linting to the web build (npm audit + allow-list check) (allow-list check fails on ADR 0008)
+- [x] Add licence linting to the web build (npm audit + allow-list check) (allow-list check passes locally; ADR 0008 superseded by ADR 0015)
 - [x] Implement zero-dependency IndexedDB wrapper (`web/src/lib/db/`): open, transactions, get/put/delete, cursor, blob storage
 - [x] Unit tests for IndexedDB wrapper (fake-indexeddb is dev-only; confirm MIT/ISC licence) (in-house fake, ADR 0010; fake-indexeddb is Apache-2.0 and was dropped)
 - [x] Storage-quota and eviction detection (iOS Safari specific), with warning surface (iOS Safari not yet tested on a device)
@@ -82,7 +82,7 @@ Decisions locked in:
 - [x] Serve the PWA static build from the daemon (LAN copy)
 - [x] TURN relay for strict mobile NATs (scope decision: embed MIT TURN implementation or defer) (deferred, ADR 0014)
 - [x] Create `config.json` for the Home Assistant add-on
-- [ ] Create Dockerfile for the add-on (multi-arch: amd64, aarch64) (`cortex/addon/Dockerfile` builds on the host architecture (amd64): `docker build -f cortex/addon/Dockerfile` succeeded, the 135 MB image starts, and it serves the PWA on :9911 (HTTP 200). The aarch64 image also builds (buildx, under emulation) and runs: under `--platform linux/arm64` it reports aarch64 and serves HTTP 200. Still open: a multi-arch manifest, which needs a registry to push to; not pushed, because that is outward-facing)
+- [ ] Create Dockerfile for the add-on (multi-arch: amd64, aarch64) (`cortex/addon/Dockerfile` builds on the host architecture (amd64): `docker build -f cortex/addon/Dockerfile` succeeded, the 135 MB image starts, and it serves the PWA on :9911 (HTTP 200). The aarch64 image also builds (buildx, under emulation) and runs: under `--platform linux/arm64` it reports aarch64 and serves HTTP 200. A local `docker buildx build --platform linux/amd64,linux/arm64` to an OCI archive produced one manifest list with both platforms. Still open: pushing that manifest to a registry, which is outward-facing and not done)
 - [x] Add-on documentation: install, configure Wasabi keys, room setup
 - [x] Hub Mode end-to-end test: PWA detects HA server, switches to Hub Mode (verified against a local daemon with tools/e2e/hub-mode.mjs; not yet on Home Assistant hardware)
 - [ ] Hub Mode test: Wasabi photo upload via pre-signed PUT, GET to render on second device
@@ -188,13 +188,13 @@ Decisions locked in:
 
 ## Phase 7 — Hardening, Synology & Release
 
-- [ ] Synology NAS Docker package for tpt-cortex (same image family, Synology manifest) (best effort: Container Manager Compose project in `docs/synology/`, parses; not run on a Synology, and it is not an SPK package)
+- [ ] Synology NAS Docker package for tpt-cortex (same image family, Synology manifest) (best effort: Container Manager Compose project in `docs/synology/`; `docker compose config` resolves it cleanly using `.env.example`; not run on a Synology, and it is not an SPK package)
 - [x] Automatic reconnect and mode re-detection when the server comes back (jittered backoff in the hub transport; P2P devices re-check every 30 s; not tested on a phone)
 - [x] Graceful degradation tests: server killed mid-session, app drops to P2P without data loss (cortex/tests/degrade.test.mjs covers restart with rooms kept; the app's P2P fallback is not device-tested)
 - [x] Storage eviction recovery and export/import backup of IndexedDB state (eviction is detected and warned; after eviction, paired devices resend the document, because an emptied device's state vector asks for everything, and missing photos are requested again; a JSON backup can be exported and restored in Settings. Restore on a second device and a real eviction are not yet tested on hardware)
 - [ ] Accessibility pass (WCAG 2.1 AA) across all five apps (automated, in headless Chrome, not a full audit: all five views and Settings pass the contrast, label, name, heading-order and lang checks; keyboard Tab order runs from a skip link through the header, Settings and tabs, and every focused control shows a visible ring; the Settings toggle sets aria-expanded and aria-controls; at 375 px and at 320 px (reflow) there is no horizontal scrolling in any view; touch targets are 44 px except checkboxes (24 px inside 44 px labels, WCAG 2.5.8); reduced-motion removes transitions. Fixed on the way: a checkbox inside the calendar/vault form stretched to the full width, and the tab bar and file input widened the layout on small screens. Still open: a screen-reader pass (no screen reader here), keyboard operation of every form and dialog-like panel, and colour-independent state checks)
 - [ ] Performance budget: first render, sync latency, photo compression time on mid-range Android (desktop headless only so far: first contentful paint about 240 ms, DOM content loaded about 170 ms, 97 DOM nodes on the start view; not measured on a mid-range Android device, which is still open)
-- [ ] Security review of mesh, cortex, and vault (best-effort pass, not a sign-off. Fixed: presign authorisation now needs a room-code proof and is rate limited (ADR 0029). Open: any room member can presign any bucket key, with no prefix limit; the room code is a long-lived shared secret; key handling and zeroisation in the vault and mesh have not been reviewed by a person)
+- [ ] Security review of mesh, cortex, and vault (best-effort pass, not a sign-off; findings and suggested order in `docs/security-review-best-effort.md`: 10 items, the most important being the room code in the presign URL (item 1) and vault lock guarantees (items 2 and 3). Fixed: presign authorisation now needs a room-code proof and is rate limited (ADR 0029). Open: any room member can presign any bucket key, with no prefix limit; the room code is a long-lived shared secret; key handling and zeroisation in the vault and mesh have not been reviewed by a person)
 - [x] Full dependency licence audit and SBOM export for web, mesh, and cortex (run locally: `tools/licence-audit.mjs` OK on 20 npm packages; `cargo deny check licenses` OK; `tools/sbom.mjs` wrote 240 components (69 npm, 171 cargo). CI run still to confirm)
 - [x] Release documentation: user guide (Hub Mode, P2P Mode), admin guide (HA and Synology; Synology marked untested)
 - [ ] Tag v0.2.0 release with MIT OR Apache-2.0 licence files
